@@ -289,7 +289,6 @@ function render(){
   else if(!shown)h+='<div class="empty">Rien à faire, tout est nettoyé ✓</div>';
 
   h+='<div class="foot"><button class="btn" onclick="refresh()">↻ Actualiser</button>';
-  h+='<button class="btn acc" onclick="shareBilan()">📤 Envoyer le bilan de la semaine</button>';
   if(admin)h+='<button class="btn sm" onclick="startEdit()">⚙️ Modifier la liste de '+esc(st.nom)+'</button>';
   if(admin&&nNotes(st))h+='<button class="btn sm" id="cpBtn" onclick="copyNotes(this)">📋 Copier explications et vidéos de '+esc(st.nom)+' vers les autres restos</button>';
   h+='</div>';
