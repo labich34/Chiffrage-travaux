@@ -416,7 +416,7 @@ body.kiosk.ksearch .search{display:block}
   function rpc(fn, args, cb) { rest("POST", "rpc/" + fn, args, cb); }
 
   var Local = {
-    key: "sf_data_v10",
+    key: "sf_data_v11",
     data: null,
     save: function () {
       if (!lsSet(this.key, this.data)) { toast("Mémoire de l'appareil pleine (photos trop lourdes ?)", true); }
