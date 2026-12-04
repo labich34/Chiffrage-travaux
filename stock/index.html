@@ -44,6 +44,10 @@ header .ib.r{background:#fff;color:var(--r)}
 .search .clr{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;background:var(--card2);color:var(--mut);display:none;align-items:center;justify-content:center}
 input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
 body.org .tile,body.org .card.org{cursor:pointer}.tile.pick,.card.pick{outline:4px solid #f59e0b;outline-offset:2px;box-shadow:0 10px 30px rgba(245,158,11,.35)}.card.org{display:flex;flex-direction:column}.card.org .bd{padding:10px 12px 12px}.orgbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#0f2a5c;color:#fff;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 -6px 24px rgba(0,0,0,.25)}.orgbar p{flex:1 1 220px;margin:0;font-size:15px;line-height:1.35}.orgbar .ib{flex:0 0 auto}body.org main{padding-bottom:120px}body.org .toast{bottom:120px!important}.drop{display:inline-flex;margin-left:10px;padding:6px 12px;border-radius:999px;border:2px dashed #f59e0b;background:#fff7e6;color:#92400e;font:inherit;font-size:13px;font-weight:700;cursor:pointer;vertical-align:middle}.ed.op{background:#2563eb;color:#fff}.drop.sel{border-color:#2563eb;background:#eef4ff;color:#1d4ed8}.card.pick,.tile.pick{position:relative}.card.pick:after,.tile.pick:after{content:"\2713";position:absolute;top:8px;left:8px;width:28px;height:28px;border-radius:50%;background:#f59e0b;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:16px;z-index:3}body.org .cutmode .pick{opacity:.55;outline-style:dashed}
+.orgbar{flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}.orgtop{display:flex;align-items:center;gap:8px}.orgbar .orgtop p{flex:1 1 auto;margin:0;font-size:14px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.orgbtns{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}.orgbtns::-webkit-scrollbar{display:none}.orgbar .ib{height:38px;padding:0 12px;font-size:14px;width:auto}.orgbar .ib.mini{width:38px;min-width:38px;padding:0;font-size:18px}body.org main{padding-bottom:110px}
+.orgpill{position:fixed;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:40;max-width:calc(100vw - 24px);background:#0f2a5c;color:#fff;border:0;border-radius:999px;padding:11px 16px;font:inherit;font-weight:700;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}.orgpill span{margin-left:4px;opacity:.8}
+body.org header .adminbar,body.org header .search{display:none!important}
+@media (max-width:700px){body.admin:not(.org) header{position:relative}}
 .adminbar{display:none;flex-wrap:wrap;gap:8px;margin:12px auto 0;max-width:1400px}
 .adminbar .ib{white-space:nowrap;flex:0 0 auto;-webkit-flex:0 0 auto}
 body.admin .adminbar{display:flex}
@@ -1160,21 +1164,25 @@ body.kiosk.ksearch .search{display:block}
     return x ? "<b>" + esc(x.name) + "</b>" : "<b>" + n + (p.t === "cat" ? " catégories" : " articles") + "</b>";
   }
   function orgBar() {
-    var p = S.pick, m, h = "";
-    if (!p || !p.ids.length) {
-      m = S.view === "cat" ? "Touche les articles à déplacer (tu peux en <b>sélectionner plusieurs</b>), puis appuie sur ✂ Couper." :
-        "Touche les catégories à déplacer (plusieurs possibles), puis ✂ Couper. La flèche bleue ouvre une catégorie pour ranger ses articles.";
+    var p = S.pick, m, h = "", n = p ? p.ids.length : 0, pl = n > 1 ? "s" : "";
+    if (S.orgMin) {
+      var lb = !n ? "✂ Couper / coller" : !p.cut ? "✓ " + n + " sélectionné" + pl : "✂ " + n + " coupé" + pl + " → touche où coller";
+      return '<button class="orgpill" data-act="orgMin">' + lb + ' <span>▴</span></button>';
+    }
+    if (!n) {
+      m = S.view === "cat" ? "Touche les articles à déplacer (plusieurs possibles)." : "Touche les catégories à déplacer. Flèche bleue = ouvrir.";
     } else if (!p.cut) {
-      m = selName(p) + " sélectionné" + (p.ids.length > 1 ? "s" : "") + ". Touche d'autres éléments pour en ajouter, puis ✂ Couper.";
+      m = selName(p) + " sélectionné" + pl + ".";
       h = '<button class="ib y" data-act="orgCut">✂ Couper</button>' +
-        (p.t === "item" ? '<button class="ib" data-act="orgMoveCat">Envoyer dans une autre catégorie…</button>' : "") +
-        '<button class="ib" data-act="orgCancel">Désélectionner</button>';
+        (p.t === "item" ? '<button class="ib" data-act="orgMoveCat">Autre catégorie…</button>' : "") +
+        '<button class="ib" data-act="orgCancel">Désélect.</button>';
     } else {
-      m = "✂ " + selName(p) + " coupé" + (p.ids.length > 1 ? "s" : "") + " → touche " + (p.t === "cat" ? "la catégorie devant laquelle coller." : "l'article devant lequel coller (ou « Coller ici »). Tu peux d'abord aller dans une autre catégorie.");
-      h = (p.t === "item" ? '<button class="ib y" data-act="orgMoveCat">Coller dans une autre catégorie…</button>' : "") +
+      m = "✂ " + selName(p) + " coupé" + pl + " → touche " + (p.t === "cat" ? "la catégorie devant laquelle coller." : "l'article devant lequel coller.");
+      h = (p.t === "item" ? '<button class="ib y" data-act="orgMoveCat">Autre catégorie…</button>' : "") +
         '<button class="ib" data-act="orgCancel">Annuler</button>';
     }
-    return '<div class="orgbar"><p>' + m + "</p>" + h + '<button class="ib" data-act="orgToggle">Terminer</button></div>';
+    return '<div class="orgbar"><div class="orgtop"><p>' + m + '</p><button class="ib mini" data-act="orgMin" aria-label="Réduire">▾</button></div>' +
+      '<div class="orgbtns">' + h + '<button class="ib" data-act="orgToggle">Terminer</button></div></div>';
   }
   function orgSave(o, msg) {
     DB.setOrder(S.pin, o, function (err) {
@@ -1261,7 +1269,8 @@ body.kiosk.ksearch .search{display:block}
     if (act === "editCat" || act === "editItem") { e.stopPropagation(); }
     var it;
     switch (act) {
-      case "orgToggle": S.org = !S.org; S.pick = null; S.q = ""; $("q").value = ""; if (S.view !== "cat") { S.view = "home"; } render(); break;
+      case "orgMin": S.orgMin = !S.orgMin; render(); break;
+      case "orgToggle": S.org = !S.org; S.pick = null; S.orgMin = false; S.q = ""; $("q").value = ""; if (S.view !== "cat") { S.view = "home"; } render(); break;
       case "orgCat": orgCat(id); break;
       case "orgItem": orgItem(id); break;
       case "orgDropGrp": if (S.pick && S.pick.cut) { placeCats(v, null); } break;
@@ -1290,7 +1299,7 @@ body.kiosk.ksearch .search{display:block}
       case "pinOk": pinOk(); break;
       case "pinChange": openPinChange(); break;
       case "pinSave": pinSave(); break;
-      case "logout": S.org = false; S.pick = null; S.admin = false; S.pin = ""; kReset(); render(); toast("Mode gestion fermé"); break;
+      case "logout": S.org = false; S.pick = null; S.orgMin = false; S.admin = false; S.pin = ""; kReset(); render(); toast("Mode gestion fermé"); break;
       case "newItem": openItem(null); break;
       case "editItem": openItem(id); break;
       case "saveItem": saveItem(); break;
