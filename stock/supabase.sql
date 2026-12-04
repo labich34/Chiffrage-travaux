@@ -180,3 +180,38 @@ grant execute on function public.adjust_stock(text,int,text,text), public.admin_
   public.admin_set_pin(text,text), public.admin_save_item(text,jsonb), public.admin_delete_item(text,text),
   public.admin_save_cat(text,jsonb), public.admin_delete_cat(text,text),
   public.admin_set_locs(text,jsonb), public.admin_movements(text) to anon, authenticated;
+-- Couper / coller : ordre des articles + rangement en un appel
+alter table public.items add column if not exists ord int not null default 0;
+
+create or replace function public.admin_save_item(p_pin text, p jsonb) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform public._assert_pin(p_pin);
+  insert into public.items (id, cat, sub, also, name, ref, loc, price, qty, min, photo, ord, updated_at)
+  values (p->>'id', p->>'cat', coalesce(p->>'sub',''), coalesce(p->>'also',''), p->>'name', coalesce(p->>'ref',''), coalesce(p->>'loc',''),
+          coalesce((p->>'price')::numeric, 0), greatest(coalesce((p->>'qty')::int, 0), 0),
+          greatest(coalesce((p->>'min')::int, 0), 0), coalesce(p->>'photo',''), coalesce((p->>'ord')::int, 0), now())
+  on conflict (id) do update set
+    cat = excluded.cat, sub = excluded.sub, also = excluded.also, name = excluded.name, ref = excluded.ref, loc = excluded.loc,
+    price = excluded.price, qty = excluded.qty, min = excluded.min, photo = excluded.photo, ord = excluded.ord, updated_at = now();
+end $$;
+
+create or replace function public.admin_set_order(p_pin text, p jsonb) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+declare r jsonb;
+begin
+  perform public._assert_pin(p_pin);
+  for r in select * from jsonb_array_elements(coalesce(p->'cats', '[]'::jsonb)) loop
+    update public.categories set ord = coalesce((r->>'ord')::int, ord), grp = coalesce(nullif(r->>'grp',''), grp) where id = r->>'id';
+  end loop;
+  for r in select * from jsonb_array_elements(coalesce(p->'items', '[]'::jsonb)) loop
+    if not exists (select 1 from public.categories where id = r->>'cat') then
+      raise exception 'Catégorie inconnue';
+    end if;
+    update public.items set ord = coalesce((r->>'ord')::int, ord), cat = r->>'cat', sub = coalesce(r->>'sub',''),
+      also = coalesce(r->>'also',''), updated_at = now() where id = r->>'id';
+  end loop;
+end $$;
+
+revoke execute on function public.admin_set_order(text, jsonb) from public;
+grant execute on function public.admin_set_order(text, jsonb) to anon, authenticated;
