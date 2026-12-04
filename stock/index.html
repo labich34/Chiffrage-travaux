@@ -43,7 +43,7 @@ header .ib.r{background:#fff;color:var(--r)}
 .search .ic svg.i{width:22px;height:22px;stroke-width:2.4}
 .search .clr{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;background:var(--card2);color:var(--mut);display:none;align-items:center;justify-content:center}
 input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
-body.org .tile,body.org .card.org{cursor:pointer}.tile.pick,.card.pick{outline:4px solid #f59e0b;outline-offset:2px;box-shadow:0 10px 30px rgba(245,158,11,.35)}.card.org{display:flex;flex-direction:column}.card.org .bd{padding:10px 12px 12px}.orgbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#0f2a5c;color:#fff;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 -6px 24px rgba(0,0,0,.25)}.orgbar p{flex:1 1 220px;margin:0;font-size:15px;line-height:1.35}.orgbar .ib{flex:0 0 auto}body.org main{padding-bottom:120px}body.org .toast{bottom:120px!important}.drop{display:inline-flex;margin-left:10px;padding:6px 12px;border-radius:999px;border:2px dashed #f59e0b;background:#fff7e6;color:#92400e;font:inherit;font-size:13px;font-weight:700;cursor:pointer;vertical-align:middle}.ed.op{background:#2563eb;color:#fff}
+body.org .tile,body.org .card.org{cursor:pointer}.tile.pick,.card.pick{outline:4px solid #f59e0b;outline-offset:2px;box-shadow:0 10px 30px rgba(245,158,11,.35)}.card.org{display:flex;flex-direction:column}.card.org .bd{padding:10px 12px 12px}.orgbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#0f2a5c;color:#fff;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 -6px 24px rgba(0,0,0,.25)}.orgbar p{flex:1 1 220px;margin:0;font-size:15px;line-height:1.35}.orgbar .ib{flex:0 0 auto}body.org main{padding-bottom:120px}body.org .toast{bottom:120px!important}.drop{display:inline-flex;margin-left:10px;padding:6px 12px;border-radius:999px;border:2px dashed #f59e0b;background:#fff7e6;color:#92400e;font:inherit;font-size:13px;font-weight:700;cursor:pointer;vertical-align:middle}.ed.op{background:#2563eb;color:#fff}.drop.sel{border-color:#2563eb;background:#eef4ff;color:#1d4ed8}.card.pick,.tile.pick{position:relative}.card.pick:after,.tile.pick:after{content:"\2713";position:absolute;top:8px;left:8px;width:28px;height:28px;border-radius:50%;background:#f59e0b;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:16px;z-index:3}body.org .cutmode .pick{opacity:.55;outline-style:dashed}
 .adminbar{display:none;flex-wrap:wrap;gap:8px;margin:12px auto 0;max-width:1400px}
 .adminbar .ib{white-space:nowrap;flex:0 0 auto;-webkit-flex:0 0 auto}
 body.admin .adminbar{display:flex}
@@ -556,6 +556,7 @@ body.kiosk.ksearch .search{display:block}
     else if (S.view === "plan") { h = renderPlan(); }
     else if (S.view === "moves") { h = renderMoves(); }
     else { S.view = "home"; h = renderHome(); }
+    $("main").className = S.org && S.pick && S.pick.cut ? "cutmode" : "";
     $("main").innerHTML = h + (S.org ? orgBar() : "");
   }
 
@@ -571,11 +572,11 @@ body.kiosk.ksearch .search{display:block}
       (S.admin ? '<span class="stat">Valeur ' + esc(chf(total)) + "</span>" : "") + "</div></div>";
     if (!S.cats.length) { return h + '<div class="empty-st">Aucune catégorie. Passe en mode gestion pour en créer.</div>'; }
     order.forEach(function (g) {
-      h += "<h2>" + esc(g === "Machines" ? "Équipements" : g) + (S.org && S.pick && S.pick.t === "cat" ? '<button class="drop" data-act="orgDropGrp" data-v="' + esc(g) + '">Coller ici (à la fin)</button>' : "") + '</h2><div class="tiles">';
+      h += "<h2>" + esc(g === "Machines" ? "Équipements" : g) + (S.org && S.pick && S.pick.t === "cat" && S.pick.cut ? '<button class="drop" data-act="orgDropGrp" data-v="' + esc(g) + '">Coller ici (à la fin)</button>' : "") + '</h2><div class="tiles">';
       groups[g].forEach(function (c) {
         var its = itemsOf(c.id), ph = [], lw = 0, val = 0;
         its.forEach(function (x) { if (ph.length < 3 && x.photo) { ph.push(x.photo); } if (low(x)) { lw++; } val += x.qty * x.price; });
-        var pk = S.org && S.pick && S.pick.t === "cat" && S.pick.id === c.id;
+        var pk = S.org && isSel("cat", c.id);
         h += '<button class="tile' + (its.length ? "" : " empty") + (pk ? " pick" : "") + '" data-act="' + (S.org ? "orgCat" : "openCat") + '" data-id="' + esc(c.id) + '">' + catBadge(c) +
           (ph.length && !c.photo ? '<span class="thumbs">' + ph.map(function (u) { return '<span style="background-image:' + esc(cssUrl(u)) + '"></span>'; }).join("") + "</span>" : "") +
           '<div><b>' + esc(c.name) + "</b><small>" + (its.length ? its.length + " article" + (its.length > 1 ? "s" : "") : "Vide") +
@@ -600,7 +601,7 @@ body.kiosk.ksearch .search{display:block}
     var c = findCat(S.cat), its = itemsOf(c.id), lw = its.filter(low).length, units = 0, h;
     its.forEach(function (x) { units += x.qty; });
     h = '<div class="crumb"><button class="ib" data-act="home">' + ico("back") + "</button><h1></h1>" +
-      (S.org && S.pick && S.pick.t === "item" ? '<button class="drop" data-act="orgDropEnd">Coller ici (à la fin)</button>' : "") +
+      (S.org && S.pick && S.pick.t === "item" && S.pick.cut ? '<button class="drop" data-act="orgDropEnd">Coller ici (à la fin)</button>' : "") +
       (S.admin && !S.org ? '<button class="ib" data-act="editCat" data-id="' + esc(c.id) + '">' + ico("pen") + " Modifier</button>" : "") + "</div>";
     h += '<div class="hero' + (c.photo ? "" : " nophoto") + '">' +
       (c.photo ? '<div class="mph" style="background-image:' + esc(cssUrl(c.photo)) + '"></div>'
@@ -622,7 +623,8 @@ body.kiosk.ksearch .search{display:block}
       return h + '<div class="grid">' + list.map(function (x) { return card(x, false); }).join("") + "</div>";
     }
     subs.forEach(function (sb) {
-      h += '<div class="subh">' + esc(sb.name) + " <small>" + sb.n + "</small>" + (S.org && S.pick && S.pick.t === "item" ? '<button class="drop" data-act="orgDropSub" data-v="' + esc(sb.name) + '">Coller ici</button>' : "") + "</div><div class=\"grid\">" +
+      h += '<div class="subh">' + esc(sb.name) + " <small>" + sb.n + "</small>" + (S.org ? (S.pick && S.pick.t === "item" && S.pick.cut ? '<button class="drop" data-act="orgDropSub" data-v="' + esc(sb.name) + '">Coller ici</button>'
+        : '<button class="drop sel" data-act="orgSelSub" data-v="' + esc(sb.name) + '">Tout sélectionner</button>') : "") + "</div><div class=\"grid\">" +
         its.filter(function (x) { return subName(x) === sb.name; }).map(function (x) { return card(x, false); }).join("") + "</div>";
     });
     return h;
@@ -666,7 +668,7 @@ body.kiosk.ksearch .search{display:block}
 
   function card(x, showCat) {
     if (S.org && S.view === "cat" && !S.q) {
-      return '<div class="card org' + (S.pick && S.pick.t === "item" && S.pick.id === x.id ? " pick" : "") + '" id="card-' + esc(x.id) + '" data-act="orgItem" data-id="' + esc(x.id) + '">' +
+      return '<div class="card org' + (isSel("item", x.id) ? " pick" : "") + '" id="card-' + esc(x.id) + '" data-act="orgItem" data-id="' + esc(x.id) + '">' +
         '<div class="ph' + (x.photo ? "" : " none") + '" style="background-image:' + esc(cssUrl(x.photo)) + '">' + (x.photo ? "" : ico("box")) + "</div>" +
         '<div class="bd"><div class="nm">' + esc(x.name) + '</div><div class="meta">' + (x.sub ? esc(x.sub) + " · " : "") + (x.ref ? "#" + esc(x.ref) : "") + "</div></div></div>";
     }
@@ -1152,15 +1154,27 @@ body.kiosk.ksearch .search{display:block}
   }
 
   /* ---------- organisation (toucher pour déplacer) ---------- */
+  function isSel(t, id) { return !!(S.pick && S.pick.t === t && S.pick.ids.indexOf(id) >= 0); }
+  function selName(p) {
+    var n = p.ids.length, x = n === 1 && (p.t === "cat" ? findCat(p.ids[0]) : findItem(p.ids[0]));
+    return x ? "<b>" + esc(x.name) + "</b>" : "<b>" + n + (p.t === "cat" ? " catégories" : " articles") + "</b>";
+  }
   function orgBar() {
-    var p = S.pick, x = p && (p.t === "cat" ? findCat(p.id) : findItem(p.id)), m;
-    if (!x) { m = S.view === "cat" ? "✂ Touche un article pour le <b>couper</b>, puis touche l'article devant lequel le <b>coller</b>." : "✂ Touche une catégorie pour la <b>couper</b>, puis touche celle devant laquelle la <b>coller</b>. La flèche bleue ouvre une catégorie pour ranger ses articles."; }
-    else if (p.t === "item") { m = "✂ <b>" + esc(x.name) + "</b> coupé → touche où le coller. Tu peux aller dans une autre catégorie (Accueil puis touche-la) avant de coller."; }
-    else { m = "✂ <b>" + esc(x.name) + "</b> coupé → touche la catégorie devant laquelle la coller."; }
-    return '<div class="orgbar"><p>' + m + "</p>" +
-      (p && p.t === "item" ? '<button class="ib y" data-act="orgMoveCat">Coller dans une autre catégorie…</button>' : "") +
-      (p ? '<button class="ib" data-act="orgCancel">Annuler</button>' : "") +
-      '<button class="ib" data-act="orgToggle">Terminer</button></div>';
+    var p = S.pick, m, h = "";
+    if (!p || !p.ids.length) {
+      m = S.view === "cat" ? "Touche les articles à déplacer (tu peux en <b>sélectionner plusieurs</b>), puis appuie sur ✂ Couper." :
+        "Touche les catégories à déplacer (plusieurs possibles), puis ✂ Couper. La flèche bleue ouvre une catégorie pour ranger ses articles.";
+    } else if (!p.cut) {
+      m = selName(p) + " sélectionné" + (p.ids.length > 1 ? "s" : "") + ". Touche d'autres éléments pour en ajouter, puis ✂ Couper.";
+      h = '<button class="ib y" data-act="orgCut">✂ Couper</button>' +
+        (p.t === "item" ? '<button class="ib" data-act="orgMoveCat">Envoyer dans une autre catégorie…</button>' : "") +
+        '<button class="ib" data-act="orgCancel">Désélectionner</button>';
+    } else {
+      m = "✂ " + selName(p) + " coupé" + (p.ids.length > 1 ? "s" : "") + " → touche " + (p.t === "cat" ? "la catégorie devant laquelle coller." : "l'article devant lequel coller (ou « Coller ici »). Tu peux d'abord aller dans une autre catégorie.");
+      h = (p.t === "item" ? '<button class="ib y" data-act="orgMoveCat">Coller dans une autre catégorie…</button>' : "") +
+        '<button class="ib" data-act="orgCancel">Annuler</button>';
+    }
+    return '<div class="orgbar"><p>' + m + "</p>" + h + '<button class="ib" data-act="orgToggle">Terminer</button></div>';
   }
   function orgSave(o, msg) {
     DB.setOrder(S.pin, o, function (err) {
@@ -1168,52 +1182,74 @@ body.kiosk.ksearch .search{display:block}
       S.pick = null; render(); toast(msg || "✓ Rangé");
     });
   }
-  function orgCat(id) {
-    if (S.pick && S.pick.t === "item") { S.view = "cat"; S.cat = id; S.sub = ""; render(); return window.scrollTo(0, 0); }
-    if (!S.pick) { S.pick = { t: "cat", id: id }; return render(); }
-    if (S.pick.id === id) { S.pick = null; return render(); }
-    var tgt = findCat(id); placeCat(S.pick.id, tgt.grp, id);
+  function toggleSel(t, id) {
+    if (!S.pick || S.pick.t !== t || S.pick.cut) { S.pick = { t: t, ids: [], cut: false, from: S.cat }; }
+    var i = S.pick.ids.indexOf(id);
+    if (i >= 0) { S.pick.ids.splice(i, 1); } else { S.pick.ids.push(id); }
+    if (!S.pick.ids.length) { S.pick = null; }
+    render();
   }
-  function placeCat(pid, grp, beforeId) {
-    var pc = findCat(pid);
-    var list = S.cats.filter(function (c) { return c.grp === grp && c.id !== pid; }).sort(eqSort), i = list.length;
+  function orgCat(id) {
+    if (S.pick && S.pick.t === "item") { if (!S.pick.cut) { S.pick = null; } S.view = "cat"; S.cat = id; S.sub = ""; render(); return window.scrollTo(0, 0); }
+    if (S.pick && S.pick.cut) {
+      if (S.pick.ids.indexOf(id) >= 0) { return toast("Touche une autre catégorie que celles coupées", true); }
+      return placeCats(findCat(id).grp, id);
+    }
+    toggleSel("cat", id);
+  }
+  function placeCats(grp, beforeId) {
+    var ids = S.pick.ids, moved = S.cats.filter(function (c) { return ids.indexOf(c.id) >= 0; }).sort(grpSort);
+    var list = S.cats.filter(function (c) { return c.grp === grp && ids.indexOf(c.id) < 0; }).sort(eqSort), i = list.length;
     if (beforeId) { list.forEach(function (c, k) { if (c.id === beforeId) { i = k; } }); }
-    pc.grp = grp; list.splice(i, 0, pc);
+    moved.forEach(function (c) { c.grp = grp; });
+    Array.prototype.splice.apply(list, [i, 0].concat(moved));
     var ups = list.map(function (c, k) { c.ord = (k + 1) * 10; return { id: c.id, ord: c.ord, grp: c.grp }; });
-    orgSave({ cats: ups, items: [] }, "✓ " + pc.name + " déplacé");
+    orgSave({ cats: ups, items: [] }, "✓ " + (moved.length > 1 ? moved.length + " catégories déplacées" : moved[0].name + " déplacé"));
   }
   function itemUp(x) { return { id: x.id, ord: x.ord || 0, cat: x.cat, sub: x.sub || "", also: x.also || "" }; }
-  function orgItem(id) {
-    if (!S.pick || S.pick.t !== "item") { S.pick = { t: "item", id: id }; return render(); }
-    if (S.pick.id === id) { S.pick = null; return render(); }
-    var tgt = findItem(id); placeItem(S.pick.id, subName(tgt), id);
+  function moveInto(x, from, to) {
+    var al = alsoList(x);
+    if (x.cat === from || (x.cat !== to && al.indexOf(to) < 0 && al.indexOf(from) < 0)) { x.cat = to; }
+    else if (x.cat !== to && al.indexOf(to) < 0) { al.push(to); }
+    x.also = al.filter(function (a) { return a !== x.cat && !(a === from && from !== to); }).join(",");
   }
-  function placeItem(pid, sub, beforeId) {
-    var px = findItem(pid), list = itemsOf(S.cat).filter(function (x) { return x.id !== pid; }), i = -1;
-    if (px.cat !== S.cat && alsoList(px).indexOf(S.cat) < 0) { px.cat = S.cat; }
-    px.also = alsoList(px).filter(function (a) { return a !== px.cat; }).join(",");
-    if (sub !== null) { px.sub = sub === "Autres" ? "" : sub; }
+  function orgItem(id) {
+    if (S.pick && S.pick.t === "item" && S.pick.cut) {
+      if (S.pick.ids.indexOf(id) >= 0) { return toast("Touche un article qui n'est pas coupé", true); }
+      return placeItems(subName(findItem(id)), id);
+    }
+    toggleSel("item", id);
+  }
+  function placeItems(sub, beforeId) {
+    var p = S.pick, ids = p.ids, moved = ids.map(function (k) { return findItem(k); }).filter(Boolean).sort(byOrd);
+    moved.forEach(function (x) { moveInto(x, p.from, S.cat); if (sub !== null) { x.sub = sub === "Autres" ? "" : sub; } });
+    var list = itemsOf(S.cat).filter(function (x) { return ids.indexOf(x.id) < 0; }), i = -1;
     if (beforeId) { list.forEach(function (x, k) { if (x.id === beforeId) { i = k; } }); }
     else if (sub !== null) { list.forEach(function (x, k) { if (subName(x) === sub) { i = k + 1; } }); }
     if (i < 0) { i = list.length; }
-    list.splice(i, 0, px);
+    Array.prototype.splice.apply(list, [i, 0].concat(moved));
     var ups = list.map(function (x, k) { x.ord = (k + 1) * 10; return itemUp(x); });
-    orgSave({ cats: [], items: ups }, "✓ " + px.name + " rangé");
+    orgSave({ cats: [], items: ups }, "✓ " + (moved.length > 1 ? moved.length + " articles rangés" : moved[0].name + " rangé"));
+  }
+  function selSub(sub) {
+    if (!S.pick || S.pick.t !== "item" || S.pick.cut) { S.pick = { t: "item", ids: [], cut: false, from: S.cat }; }
+    itemsOf(S.cat).forEach(function (x) { if (subName(x) === sub && S.pick.ids.indexOf(x.id) < 0) { S.pick.ids.push(x.id); } });
+    render();
   }
   function openMoveCat() {
-    var x = findItem(S.pick.id);
-    openSheet("<h3>Déplacer « " + esc(x.name) + ' » vers…</h3><div style="display:grid;gap:8px;max-height:60vh;overflow:auto">' +
-      S.cats.slice().sort(grpSort).filter(function (c) { return c.id !== S.cat; }).map(function (c) {
+    openSheet("<h3>Envoyer " + selName(S.pick) + ' vers…</h3><div style="display:grid;gap:8px;max-height:60vh;overflow:auto">' +
+      S.cats.slice().sort(grpSort).filter(function (c) { return c.id !== S.pick.from; }).map(function (c) {
         return '<button class="ib" style="justify-content:flex-start;width:100%" data-act="orgMoveTo" data-id="' + esc(c.id) + '">' + esc((c.grp === "Machines" ? "Équipements" : c.grp) + " › " + c.name) + "</button>";
       }).join("") + '</div><div class="acts"><button class="ib" data-act="close">Annuler</button></div>');
   }
   function orgMoveTo(cid) {
-    var x = findItem(S.pick.id), c = findCat(cid), max = 0;
+    var p = S.pick, c = findCat(cid), max = 0, ups = [];
     itemsOf(cid).forEach(function (y) { max = Math.max(max, y.ord || 0); });
-    if (x.cat === S.cat) { x.cat = cid; }
-    x.also = alsoList(x).filter(function (a) { return a !== cid && a !== S.cat; }).join(",");
-    x.ord = max + 10; closeSheet();
-    orgSave({ cats: [], items: [itemUp(x)] }, "✓ Déplacé vers " + c.name);
+    p.ids.map(function (k) { return findItem(k); }).filter(Boolean).sort(byOrd).forEach(function (x) {
+      moveInto(x, p.from, cid); max += 10; x.ord = max; ups.push(itemUp(x));
+    });
+    closeSheet();
+    orgSave({ cats: [], items: ups }, "✓ " + (ups.length > 1 ? ups.length + " articles envoyés" : "Envoyé") + " vers " + c.name);
   }
 
   /* ---------- événements ---------- */
@@ -1228,13 +1264,15 @@ body.kiosk.ksearch .search{display:block}
       case "orgToggle": S.org = !S.org; S.pick = null; S.q = ""; $("q").value = ""; if (S.view !== "cat") { S.view = "home"; } render(); break;
       case "orgCat": orgCat(id); break;
       case "orgItem": orgItem(id); break;
-      case "orgDropGrp": if (S.pick) { placeCat(S.pick.id, v, null); } break;
-      case "orgDropSub": if (S.pick) { placeItem(S.pick.id, v, null); } break;
-      case "orgDropEnd": if (S.pick) { placeItem(S.pick.id, null, null); } break;
+      case "orgDropGrp": if (S.pick && S.pick.cut) { placeCats(v, null); } break;
+      case "orgDropSub": if (S.pick && S.pick.cut) { placeItems(v, null); } break;
+      case "orgDropEnd": if (S.pick && S.pick.cut) { placeItems(null, null); } break;
+      case "orgCut": if (S.pick) { S.pick.cut = true; render(); } break;
+      case "orgSelSub": selSub(v); break;
       case "orgCancel": S.pick = null; render(); break;
       case "orgMoveCat": openMoveCat(); break;
       case "orgMoveTo": orgMoveTo(id); break;
-      case "openCat": if (!S.org || (S.pick && S.pick.t === "cat")) { S.pick = null; } S.view = "cat"; S.cat = id; S.sub = ""; render(); window.scrollTo(0, 0); break;
+      case "openCat": if (!S.org || !S.pick || S.pick.t === "cat" || !S.pick.cut) { S.pick = null; } S.view = "cat"; S.cat = id; S.sub = ""; render(); window.scrollTo(0, 0); break;
       case "pickSub": S.sub = v; render(); break;
       case "pickCatPhoto": $("phFile").click(); break;
       case "home": S.view = "home"; render(); window.scrollTo(0, 0); break;
