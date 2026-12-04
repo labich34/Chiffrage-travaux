@@ -402,7 +402,7 @@ body.kiosk.ksearch .search{display:block}
     var x = new XMLHttpRequest();
     x.open(method, CFG.supabaseUrl.replace(/\/$/, "") + "/rest/v1/" + path, true);
     x.setRequestHeader("apikey", CFG.supabaseKey);
-    x.setRequestHeader("Authorization", "Bearer " + CFG.supabaseKey);
+    if (String(CFG.supabaseKey).indexOf("eyJ") === 0) { x.setRequestHeader("Authorization", "Bearer " + CFG.supabaseKey); }
     x.setRequestHeader("Content-Type", "application/json");
     x.timeout = 20000;
     x.onload = function () {
