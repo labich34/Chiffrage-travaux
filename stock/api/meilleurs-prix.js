@@ -1,14 +1,17 @@
 // Recherche meilleurs prix — relais vers l'automatisation (myFranke / REPA).
 // Le secret reste ici : le navigateur n'appelle que /api/meilleurs-prix.
+// Le corps est compact (sans espaces) et découpé en lots d'au plus MAX_BYTES octets UTF-8.
+const crypto = require('crypto');
+
 const MAX_ITEMS = 1000;
-const TEXT = 300;
+const MAX_BYTES = 3500;
 
 function json(res, status, body) {
   res.status(status).json(body);
 }
 
-function text(v, max) {
-  return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max || TEXT);
+function clip(v, max) {
+  return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
 function intOrNull(v) {
@@ -16,12 +19,6 @@ function intOrNull(v) {
   const n = Number(v);
   if (!Number.isFinite(n)) return null;
   return Math.trunc(n);
-}
-
-function money(v) {
-  const n = Number(v);
-  if (!Number.isFinite(n) || n < 0) return 0;
-  return Math.round(n * 100) / 100;
 }
 
 function readBody(req) {
@@ -36,48 +33,71 @@ function readBody(req) {
   return null;
 }
 
-// Quantité à commander : celle envoyée par l'écran, sinon seuil − stock (minimum 1).
-function orderQty(raw, stock, threshold) {
+function orderQty(raw) {
   const given = intOrNull(raw.qty);
   if (given != null && given >= 1) return Math.min(given, 10000);
+  const stock = intOrNull(raw.stock != null ? raw.stock : raw.qtyStock);
+  const threshold = intOrNull(raw.threshold != null ? raw.threshold : raw.min);
   const need = (threshold == null ? 0 : threshold) - (stock == null ? 0 : stock);
   return Math.max(1, Math.min(need, 10000));
 }
 
-function toItem(raw) {
+function compactItem(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const name = text(raw.name, 200);
+  const name = clip(raw.name, 80);
   if (!name) return null;
-  const stock = intOrNull(raw.stock != null ? raw.stock : raw.qtyStock);
-  const threshold = intOrNull(raw.threshold != null ? raw.threshold : raw.min);
   const item = {
+    id: clip(raw.id, 64),
     name: name,
-    ref: text(raw.ref, 120),
-    qty: orderQty(raw, stock, threshold),
-    price: money(raw.price)
+    ref: clip(raw.ref, 40),
+    qty: orderQty(raw)
   };
-  if (stock != null) item.stock = Math.max(0, stock);
-  if (threshold != null) item.threshold = Math.max(0, threshold);
-  const optional = [
-    ['brand', raw.brand],
-    ['supplier', raw.supplier],
-    ['category', raw.category],
-    ['machine', raw.machine],
-    ['model', raw.model],
-    ['group', raw.group || raw.grp],
-    ['sub', raw.sub]
-  ];
-  for (let i = 0; i < optional.length; i++) {
-    const v = text(optional[i][1], 200);
-    if (v) item[optional[i][0]] = v;
-  }
-  if (Array.isArray(raw.also)) {
-    const also = raw.also.map(function (x) {
-      return text(typeof x === 'string' ? x : (x && x.name), 200);
-    }).filter(Boolean).slice(0, 20);
-    if (also.length) item.also = also;
-  }
+  const price = Number(raw.price);
+  if (Number.isFinite(price) && price > 0) item.price = Math.round(price * 100) / 100;
+  const category = clip(raw.category, 40);
+  if (category) item.category = category;
   return item;
+}
+
+function byteLen(str) {
+  return Buffer.byteLength(str, 'utf8');
+}
+
+function payloadObject(items, meta, batch, batches) {
+  return {
+    source: 'stock-franchise',
+    requestedAt: meta.requestedAt,
+    requestId: meta.requestId,
+    total: meta.total,
+    batch: batch,
+    batches: batches,
+    items: items
+  };
+}
+
+// Taille mesurée avec des numéros de lot à 2 chiffres, donc le corps réel (plus court) tient aussi.
+function fits(items, meta) {
+  return byteLen(JSON.stringify(payloadObject(items, meta, 99, 99))) <= MAX_BYTES;
+}
+
+function pack(items, meta) {
+  const chunks = [];
+  let i = 0;
+  while (i < items.length) {
+    let n = 1;
+    while (i + n < items.length && fits(items.slice(i, i + n + 1), meta)) n++;
+    chunks.push(items.slice(i, i + n));
+    i += n;
+  }
+  return chunks;
+}
+
+function buildBodies(items, meta) {
+  const chunks = pack(items, meta);
+  return chunks.map(function (chunk, i) {
+    const body = JSON.stringify(payloadObject(chunk, meta, i + 1, chunks.length));
+    return { body: body, bytes: byteLen(body) };
+  });
 }
 
 function missingEnv() {
@@ -87,7 +107,22 @@ function missingEnv() {
   return missing;
 }
 
-module.exports = async function handler(req, res) {
+async function postOne(url, secret, body) {
+  const response = await fetch(url, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: {
+      Authorization: 'Bearer ' + secret,
+      'Content-Type': 'application/json'
+    },
+    body: body,
+    signal: AbortSignal.timeout(8000)
+  });
+  try { await response.text(); } catch (e) {}
+  return response;
+}
+
+async function handler(req, res) {
   if (!req || req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return json(res, 405, { error: 'Méthode non autorisée.' });
@@ -120,44 +155,42 @@ module.exports = async function handler(req, res) {
 
   const items = [];
   for (let i = 0; i < body.items.length; i++) {
-    const item = toItem(body.items[i]);
+    const item = compactItem(body.items[i]);
     if (item) items.push(item);
   }
   if (!items.length) {
     return json(res, 400, { error: 'Aucun article à envoyer.' });
   }
 
-  const payload = {
-    source: 'stock-franchise',
+  const meta = {
     requestedAt: new Date().toISOString(),
-    items: items
+    requestId: crypto.randomUUID(),
+    total: items.length
   };
+  const bodies = buildBodies(items, meta);
 
-  let response;
-  try {
-    response = await fetch(url, {
-      method: 'POST',
-      redirect: 'manual',
-      headers: {
-        Authorization: 'Bearer ' + secret,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(8000)
-    });
-  } catch (err) {
-    console.error('meilleurs-prix webhook', err && err.name ? err.name : 'error');
-    return json(res, 500, { error: 'Impossible de joindre l\'automatisation.' });
+  for (let i = 0; i < bodies.length; i++) {
+    let response;
+    try {
+      response = await postOne(url, secret, bodies[i].body);
+    } catch (err) {
+      console.error('meilleurs-prix webhook', err && err.name ? err.name : 'error');
+      return json(res, 500, { error: 'Impossible de joindre l\'automatisation.' });
+    }
+    if (response.status >= 300 && response.status < 400) {
+      console.error('meilleurs-prix webhook redirect', response.status);
+      return json(res, 500, { error: 'L\'automatisation n\'a pas accepté la demande.' });
+    }
+    if (!response.ok) {
+      console.error('meilleurs-prix webhook status', response.status);
+      return json(res, 500, { error: 'L\'automatisation n\'a pas accepté la demande (lot ' + (i + 1) + '/' + bodies.length + ').' });
+    }
   }
 
-  if (response.status >= 300 && response.status < 400) {
-    console.error('meilleurs-prix webhook redirect', response.status);
-    return json(res, 500, { error: 'L\'automatisation n\'a pas accepté la demande.' });
-  }
-  if (!response.ok) {
-    console.error('meilleurs-prix webhook status', response.status);
-    return json(res, 500, { error: 'L\'automatisation n\'a pas accepté la demande (' + response.status + ').' });
-  }
+  return json(res, 200, { ok: true, count: items.length, batches: bodies.length });
+}
 
-  return json(res, 200, { ok: true, count: items.length });
-};
+module.exports = handler;
+module.exports.compactItem = compactItem;
+module.exports.buildBodies = buildBodies;
+module.exports.MAX_BYTES = MAX_BYTES;
