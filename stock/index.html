@@ -215,6 +215,10 @@ body.kiosk.ksearch .search{display:block}
 .big small{font-size:15px;opacity:.88;font-weight:600}
 .big.out{background:linear-gradient(140deg,#1e3a8a,#2563eb)}
 .big.in{background:linear-gradient(140deg,#0f766e,#16a34a)}
+.big.ord{background:linear-gradient(140deg,#F7B93A,#F8C146);color:#14213d;box-shadow:0 14px 30px rgba(190,140,30,.28)}
+.big.ord .bi{background:rgba(20,33,61,.12)}
+.big.ord small{color:#3d2a10;opacity:.9}
+@media(min-width:601px){.big.ord{grid-column:2}}
 .steps{display:flex;gap:6px;margin:2px 0 18px;flex-wrap:wrap}
 .stp{display:flex;align-items:center;gap:6px;padding:7px 12px 7px 7px;border-radius:999px;background:#fff;font-size:13px;font-weight:700;color:var(--mut);box-shadow:var(--sh)}
 .stp i{width:22px;height:22px;border-radius:50%;background:var(--card2);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:12px}
@@ -1023,7 +1027,8 @@ body.kiosk.ksearch .search{display:block}
     if (K.step === "start") {
       h = '<div class="start"><h1>Stock franchise</h1><p>Choisis ce que tu veux faire. L\'emplacement de la pièce s\'affiche à la fin.</p>' +
         '<div class="bigs"><button class="big out" data-act="kMode" data-v="out"><span class="bi">' + ico("box") + "</span><span><b>Retirer du matériel</b><small>Je prends une pièce pour un resto</small></span></button>" +
-        '<button class="big in" data-act="kMode" data-v="in"><span class="bi">' + ico("check") + "</span><span><b>Ajouter du matériel</b><small>Je range une livraison ou un retour</small></span></button></div></div>";
+        '<button class="big in" data-act="kMode" data-v="in"><span class="bi">' + ico("check") + "</span><span><b>Ajouter du matériel</b><small>Je range une livraison ou un retour</small></span></button>" +
+        '<button class="big ord" data-act="kOrder"><span class="bi">' + ico("cart") + "</span><span><b>Commander du matériel</b><small>Voir les pièces à commander et chercher les meilleurs prix</small></span></button></div></div>";
     } else if (K.step === "who") {
       h = kSteps() + '<div class="panel"><h2>' + (K.mode === "out" ? "Qui retire ?" : "Qui ajoute ?") + "</h2>" +
         '<div class="fld"><label>Ton nom et prénom</label><input id="kName" name="k' + Date.now() + '" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" value="' + esc(K.who) + '" placeholder="Prénom Nom">' +
@@ -1069,6 +1074,8 @@ body.kiosk.ksearch .search{display:block}
         }
         h += kList(its.filter(function (x) { return !K.sub || subName(x) === K.sub; }), false);
       }
+    } else if (K.step === "order") {
+      h = renderOrder();
     } else if (K.step === "done") {
       h = renderDone();
     }
@@ -1350,7 +1357,7 @@ body.kiosk.ksearch .search{display:block}
       case "openCat": if (!S.org || !S.pick || S.pick.t === "cat" || !S.pick.cut) { S.pick = null; } S.view = "cat"; S.cat = id; S.sub = ""; render(); window.scrollTo(0, 0); break;
       case "pickSub": S.sub = v; render(); break;
       case "pickCatPhoto": $("phFile").click(); break;
-      case "home": S.view = "home"; render(); window.scrollTo(0, 0); break;
+      case "home": S.view = "home"; if (!S.admin) { kReset(); } render(); window.scrollTo(0, 0); break;
       case "dec": it = findItem(id); if (it && it.qty + (S.pend[id] || 0) > 0) { S.pend[id] = (S.pend[id] || 0) - 1; if (!S.pend[id]) { delete S.pend[id]; } refreshCard(id); } break;
       case "inc": S.pend[id] = (S.pend[id] || 0) + 1; if (!S.pend[id]) { delete S.pend[id]; } refreshCard(id); break;
       case "confirm": openConfirm(id); break;
@@ -1384,6 +1391,7 @@ body.kiosk.ksearch .search{display:block}
       case "spread": openSpread(); break;
       case "doSpread": doSpread(); break;
       case "kMode": K.mode = v; K.step = "who"; K.who = ""; K.resto = ""; render(); window.scrollTo(0, 0); setTimeout(function () { var n = $("kName"); if (n && !recentNames().length) { n.focus(); } }, 50); break;
+      case "kOrder": S.q = ""; $("q").value = ""; K.step = "order"; render(); window.scrollTo(0, 0); break;
       case "kName": $("kName").value = v; markOn(t, "chip"); break;
       case "kResto": K.resto = v; K.who = $("kName").value; markOn(t, "resto"); $("kErr").textContent = ""; break;
       case "kWhoOk":
