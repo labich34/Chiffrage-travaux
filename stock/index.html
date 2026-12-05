@@ -153,6 +153,13 @@ body.admin .card .edit{display:flex}
 .list .li .t{flex:1;min-width:0}
 .list .li .t small{color:var(--mut)}
 .tot{color:var(--mut);font-size:14px;margin:0 2px 12px;font-weight:600}
+.prixbar{margin:0 0 16px}
+.prixbar .btn-prix{width:100%;max-width:480px;min-height:52px;border-radius:16px;background:var(--y);color:#fff;font-weight:800;font-size:16px;padding:12px 16px;line-height:1.2;box-shadow:0 6px 16px rgba(37,99,235,.35)}
+.prixbar .btn-prix:disabled{opacity:.55;cursor:default;box-shadow:none}
+.prixbar .hint{margin:8px 2px 0;max-width:520px;color:var(--mut);font-size:13px;font-weight:600;line-height:1.4}
+.prixbar .msg{margin:8px 2px 0;max-width:520px;font-weight:700;font-size:14px;line-height:1.4}
+.prixbar .msg.ok{color:#166534}
+.prixbar .msg.bad{color:var(--r)}
 /* fiche machine */
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;background:#fff;border-radius:24px;padding:14px;box-shadow:var(--sh);margin-bottom:16px;align-items:center}
 .hero .mph{aspect-ratio:4/3;border-radius:18px;background:#f6f8fc center/contain no-repeat;position:relative;overflow:hidden}
@@ -654,9 +661,44 @@ body.kiosk.ksearch .search{display:block}
       r.map(function (x) { return card(x, true); }).join("") + "</div>";
   }
 
+  function orderQty(it) {
+    var stock = parseInt(it.qty, 10) || 0, threshold = parseInt(it.min, 10) || 0, n = threshold - stock;
+    return n < 1 ? 1 : n;
+  }
+  function orderList() {
+    return S.items.filter(low).sort(function (a, b) { return a.qty - b.qty; });
+  }
+  function prixItem(x) {
+    var c = findCat(x.cat) || {};
+    var item = {
+      name: x.name || "", ref: x.ref || "", qty: orderQty(x),
+      price: Number(x.price) || 0, stock: parseInt(x.qty, 10) || 0, threshold: parseInt(x.min, 10) || 0
+    };
+    if (c.brand) { item.brand = c.brand; }
+    if (c.name) { item.category = c.name; item.machine = c.name; }
+    if (c.model) { item.model = c.model; }
+    if (c.grp) { item.group = c.grp; }
+    if (x.sub) { item.sub = x.sub; }
+    var also = alsoList(x).map(function (id) { var k = findCat(id); return k && k.name ? k.name : ""; }).filter(Boolean);
+    if (also.length) { item.also = also; }
+    return item;
+  }
+  var prixBusy = false, prixMsg = "", prixBad = false;
+  function prixBar(n) {
+    if (!n && !prixMsg) { return ""; }
+    var h = '<div class="prixbar">';
+    if (n) {
+      h += '<button type="button" class="btn-prix" data-act="meilleursPrix"' + (prixBusy ? ' disabled aria-busy="true"' : "") + ">" +
+        (prixBusy ? "Envoi…" : "Recherche meilleurs prix") + "</button>" +
+        '<p class="hint">Envoie ' + (n > 1 ? "les " + n + " articles" : "l'article") + " à comparer sur myFranke et REPA. Aucun achat ne sera validé.</p>";
+    }
+    if (prixMsg) { h += '<p class="msg ' + (prixBad ? "bad" : "ok") + '" role="status">' + esc(prixMsg) + "</p>"; }
+    return h + "</div>";
+  }
   function renderOrder() {
-    var r = S.items.filter(low).sort(function (a, b) { return a.qty - b.qty; });
+    var r = orderList();
     var h = '<div class="crumb"><button class="ib" data-act="home">' + ico("back") + '</button><h1><span class="cic">' + ico("cart") + "</span>À commander</h1></div>";
+    h += prixBar(r.length);
     if (!r.length) { return h + '<div class="empty-st">' + ico("check") + "Rien à commander</div>"; }
     h += '<div class="list">';
     r.forEach(function (x) {
@@ -1092,6 +1134,30 @@ body.kiosk.ksearch .search{display:block}
     return h;
   }
 
+  function sendPrix() {
+    if (prixBusy) { return; }
+    var items = orderList().map(prixItem);
+    if (!items.length) { return; }
+    prixBusy = true; prixMsg = ""; prixBad = false; render();
+    var x = new XMLHttpRequest();
+    x.open("POST", "/api/meilleurs-prix", true);
+    x.setRequestHeader("Content-Type", "application/json");
+    x.timeout = 25000;
+    function done(msg, bad) { prixBusy = false; prixBad = bad; prixMsg = msg; render(); }
+    x.onload = function () {
+      var j = null;
+      try { j = JSON.parse(x.responseText || ""); } catch (e) { j = null; }
+      if (x.status >= 200 && x.status < 300) {
+        done("Demande envoyée : les paniers Franke et REPA vont être remplis (aucun achat ne sera validé).", false);
+      } else {
+        done(j && j.error ? String(j.error) : ("Envoi impossible (" + (x.status || "?") + ")."), true);
+      }
+    };
+    x.onerror = function () { done("Envoi impossible : pas de connexion.", true); };
+    x.ontimeout = function () { done("Envoi impossible : le serveur ne répond pas.", true); };
+    x.send(JSON.stringify({ items: items }));
+  }
+
   /* ---------- gestion : plan de rangement, mouvements, répartition ---------- */
   function locKey(l) { var p = locParts(l); return p ? ("0000" + p[0][1]).slice(-4) + ("0000" + p[1][1]).slice(-4) : "zz" + norm(l); }
   function renderPlan() {
@@ -1311,6 +1377,7 @@ body.kiosk.ksearch .search{display:block}
       case "saveCat": saveCat(); break;
       case "delCat": delCat(); break;
       case "toOrder": S.q = ""; $("q").value = ""; S.view = "order"; render(); window.scrollTo(0, 0); break;
+      case "meilleursPrix": sendPrix(); break;
       case "seed": seedRemote(); break;
       case "toPlan": S.q = ""; $("q").value = ""; S.view = "plan"; render(); window.scrollTo(0, 0); break;
       case "toMoves": S.q = ""; $("q").value = ""; S.view = "moves"; loadMoves(); window.scrollTo(0, 0); break;

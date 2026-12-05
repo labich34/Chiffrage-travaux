@@ -26,6 +26,18 @@
 - Tablette ou écran tactile, navigateur en plein écran. Sur iPad : Partager > « Sur l'écran d'accueil », puis Accès guidé pour verrouiller.
 - Retour automatique à l'accueil après 2 min sans activité. Le mode gestion se ferme seul après 5 min.
 
+## 5. Recherche meilleurs prix (myFranke / REPA)
+Mode gestion > **À commander** > **Recherche meilleurs prix**. Le bouton envoie la liste (quantité à commander = seuil − stock, minimum 1) à `/api/meilleurs-prix`. Cette fonction, côté serveur, transmet la demande à une automatisation qui compare les prix et remplit les paniers. Aucun achat n'est validé.
+
+Variables à ajouter sur Vercel (projet `stock-franchise` > **Settings > Environment Variables**), puis redéployer :
+
+- `ROUTINE_WEBHOOK_URL` : URL appelée en POST
+- `ROUTINE_WEBHOOK_SECRET` : secret envoyé dans `Authorization: Bearer …`
+
+Ces deux valeurs restent sur le serveur. Elles ne passent ni dans `config.js`, ni dans le navigateur. Sans elles, le bouton affiche l'erreur ; le reste de l'appli (y compris le mode démo) continue de fonctionner.
+
+Le build (`node build-config.js`) copie le site dans `public/`. Vercel sert ce dossier, et `api/meilleurs-prix.js` est déployé comme fonction à côté.
+
 ## Notes
 - Sans clé Supabase dans `config.js`, l'appli tourne en **mode démo** : données uniquement sur l'appareil.
 - Les quantités se synchronisent toutes les 15 s entre les appareils.
