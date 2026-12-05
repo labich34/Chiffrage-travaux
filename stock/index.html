@@ -160,6 +160,11 @@ body.admin .card .edit{display:flex}
 .prixbar .msg{margin:8px 2px 0;max-width:520px;font-weight:700;font-size:14px;line-height:1.4}
 .prixbar .msg.ok{color:#166534}
 .prixbar .msg.bad{color:var(--r)}
+.ofind{position:relative;margin:0 0 12px;max-width:520px}
+.ofind input{padding:10px 42px;font-size:16px;border-radius:14px;background:#fff;box-shadow:var(--sh)}
+.ofind .ic{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--y);pointer-events:none;display:flex}
+.ofind .ic svg.i{width:18px;height:18px}
+.ofind .clr{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:32px;height:32px;border-radius:50%;background:var(--card2);color:var(--mut);display:none;align-items:center;justify-content:center}
 /* fiche machine */
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;background:#fff;border-radius:24px;padding:14px;box-shadow:var(--sh);margin-bottom:16px;align-items:center}
 .hero .mph{aspect-ratio:4/3;border-radius:18px;background:#f6f8fc center/contain no-repeat;position:relative;overflow:hidden}
@@ -533,7 +538,7 @@ body.kiosk.ksearch .search{display:block}
     sub: "",
     cats: [], items: [], view: "home", cat: null, q: "",
     pend: {},            // id -> delta en attente
-    admin: false, pin: "",
+    admin: false, pin: "", orderQ: "",
     stamp: {}            // id -> updated_at (mode partagé)
   };
   function findItem(id, arr) { arr = arr || S.items; for (var i = 0; i < arr.length; i++) { if (arr[i].id === id) { return arr[i]; } } return null; }
@@ -568,7 +573,16 @@ body.kiosk.ksearch .search{display:block}
     else if (S.view === "moves") { h = renderMoves(); }
     else { S.view = "home"; h = renderHome(); }
     $("main").className = S.org && S.pick && S.pick.cut ? "cutmode" : "";
+    var oqEl = document.activeElement && document.activeElement.id === "orderQ" ? document.activeElement : null;
+    var oqCaret = oqEl ? oqEl.selectionStart : 0;
     $("main").innerHTML = h + (S.org ? orgBar() : "");
+    if (oqEl) {
+      var back = $("orderQ");
+      if (back) {
+        back.focus();
+        try { back.setSelectionRange(oqCaret, oqCaret); } catch (e) {}
+      }
+    }
   }
 
   function renderHome() {
@@ -695,13 +709,22 @@ body.kiosk.ksearch .search{display:block}
     if (prixMsg) { h += '<p class="msg ' + (prixBad ? "bad" : "ok") + '" role="status">' + esc(prixMsg) + "</p>"; }
     return h + "</div>";
   }
-  function renderOrder() {
-    var r = orderList();
-    var h = '<div class="crumb"><button class="ib" data-act="home">' + ico("back") + '</button><h1><span class="cic">' + ico("cart") + "</span>À commander</h1></div>";
-    h += prixBar(r.length);
-    if (!r.length) { return h + '<div class="empty-st">' + ico("check") + "Rien à commander</div>"; }
-    h += '<div class="list">';
-    r.forEach(function (x) {
+  function orderHay(x) {
+    var c = findCat(x.cat);
+    return norm((x.name || "") + " " + (x.ref || "") + " " + (c ? c.name : "") + " " + (x.loc || ""));
+  }
+  function orderFiltered(all) {
+    var words = norm(S.orderQ || "").split(/\s+/).filter(Boolean);
+    if (!words.length) { return all; }
+    return all.filter(function (x) {
+      var hay = orderHay(x);
+      return words.every(function (w) { return hay.indexOf(w) >= 0; });
+    });
+  }
+  function orderRowsHtml(rows) {
+    if (!rows.length) { return '<div class="empty-st">' + ico("search") + "Aucun article trouvé</div>"; }
+    var h = '<div class="list">';
+    rows.forEach(function (x) {
       var c = findCat(x.cat);
       h += '<div class="li"><div class="ph" style="background-image:' + esc(cssUrl(x.photo)) + '"></div>' +
         '<div class="t"><b>' + esc(x.name) + "</b><br><small>" + esc(c ? c.name : "") + (x.ref ? " · #" + esc(x.ref) : "") +
@@ -710,6 +733,21 @@ body.kiosk.ksearch .search{display:block}
         '<button class="ib" data-act="editItem" data-id="' + esc(x.id) + '">' + ico("pen") + "</button></div>";
     });
     return h + "</div>";
+  }
+  function paintOrderRows() {
+    var box = $("orderRows");
+    if (box) { box.innerHTML = orderRowsHtml(orderFiltered(orderList())); }
+  }
+  function renderOrder() {
+    var all = orderList();
+    var q = S.orderQ || "";
+    var h = '<div class="crumb"><button class="ib" data-act="home">' + ico("back") + '</button><h1><span class="cic">' + ico("cart") + "</span>À commander</h1></div>";
+    if (!all.length) { return h + '<div class="empty-st">' + ico("check") + "Rien à commander</div>"; }
+    h += '<div class="ofind"><span class="ic">' + ico("search") + "</span>" +
+      '<input id="orderQ" type="search" inputmode="search" enterkeyhint="search" placeholder="Nom, référence, catégorie…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" value="' + esc(q) + '">' +
+      '<button type="button" class="clr" data-act="clearOrderQ" aria-label="Effacer" style="display:' + (q ? "flex" : "none") + '">✕</button></div>';
+    h += prixBar(all.length);
+    return h + '<div id="orderRows">' + orderRowsHtml(orderFiltered(all)) + "</div>";
   }
 
   function card(x, showCat) {
@@ -1350,7 +1388,17 @@ body.kiosk.ksearch .search{display:block}
       case "openCat": if (!S.org || !S.pick || S.pick.t === "cat" || !S.pick.cut) { S.pick = null; } S.view = "cat"; S.cat = id; S.sub = ""; render(); window.scrollTo(0, 0); break;
       case "pickSub": S.sub = v; render(); break;
       case "pickCatPhoto": $("phFile").click(); break;
-      case "home": S.view = "home"; render(); window.scrollTo(0, 0); break;
+      case "home": S.view = "home"; S.orderQ = ""; render(); window.scrollTo(0, 0); break;
+      case "clearOrderQ":
+        S.orderQ = "";
+        if ($("orderQ")) {
+          $("orderQ").value = "";
+          var clr = $("orderQ").parentNode.querySelector(".clr");
+          if (clr) { clr.style.display = "none"; }
+          $("orderQ").focus();
+        }
+        paintOrderRows();
+        break;
       case "dec": it = findItem(id); if (it && it.qty + (S.pend[id] || 0) > 0) { S.pend[id] = (S.pend[id] || 0) - 1; if (!S.pend[id]) { delete S.pend[id]; } refreshCard(id); } break;
       case "inc": S.pend[id] = (S.pend[id] || 0) + 1; if (!S.pend[id]) { delete S.pend[id]; } refreshCard(id); break;
       case "confirm": openConfirm(id); break;
@@ -1376,7 +1424,7 @@ body.kiosk.ksearch .search{display:block}
       case "editCat": openCatEdit(id); break;
       case "saveCat": saveCat(); break;
       case "delCat": delCat(); break;
-      case "toOrder": S.q = ""; $("q").value = ""; S.view = "order"; render(); window.scrollTo(0, 0); break;
+      case "toOrder": S.q = ""; $("q").value = ""; S.orderQ = ""; S.view = "order"; render(); window.scrollTo(0, 0); break;
       case "meilleursPrix": sendPrix(); break;
       case "seed": seedRemote(); break;
       case "toPlan": S.q = ""; $("q").value = ""; S.view = "plan"; render(); window.scrollTo(0, 0); break;
@@ -1415,6 +1463,13 @@ body.kiosk.ksearch .search{display:block}
     qT = setTimeout(function () { S.q = v.trim(); render(); }, 120);
   });
   $("qclr").addEventListener("click", function () { $("q").value = ""; S.q = ""; render(); $("q").focus(); });
+  document.addEventListener("input", function (e) {
+    if (!e.target || e.target.id !== "orderQ") { return; }
+    S.orderQ = e.target.value;
+    var clr = e.target.parentNode.querySelector(".clr");
+    if (clr) { clr.style.display = S.orderQ ? "flex" : "none"; }
+    paintOrderRows();
+  });
   $("btnLock").addEventListener("click", function () {
     if (S.admin) { S.admin = false; S.pin = ""; kReset(); render(); toast("Mode gestion fermé"); } else { openPin(); }
   });
@@ -1471,7 +1526,7 @@ body.kiosk.ksearch .search{display:block}
   /* ---------- démarrage ---------- */
   $("logo").innerHTML = ico("box"); $("btnHome").innerHTML = ico("house") + "<span>Accueil</span>";
   $("btnHome").addEventListener("click", function () {
-    S.q = ""; $("q").value = ""; S.pend = {}; closeSheet();
+    S.q = ""; $("q").value = ""; S.orderQ = ""; S.pend = {}; closeSheet();
     if (S.admin) { S.view = "home"; } else { kReset(); }
     render(); window.scrollTo(0, 0);
   }); $("sic").innerHTML = ico("search"); $("btnLock").innerHTML = ico("lock");
