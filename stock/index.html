@@ -682,19 +682,14 @@ body.kiosk.ksearch .search{display:block}
   function orderList() {
     return S.items.filter(low).sort(function (a, b) { return a.qty - b.qty; });
   }
+  function clipTxt(s, n) { return String(s || "").replace(/\s+/g, " ").trim().slice(0, n); }
   function prixItem(x) {
     var c = findCat(x.cat) || {};
-    var item = {
-      name: x.name || "", ref: x.ref || "", qty: orderQty(x),
-      price: Number(x.price) || 0, stock: parseInt(x.qty, 10) || 0, threshold: parseInt(x.min, 10) || 0
-    };
-    if (c.brand) { item.brand = c.brand; }
-    if (c.name) { item.category = c.name; item.machine = c.name; }
-    if (c.model) { item.model = c.model; }
-    if (c.grp) { item.group = c.grp; }
-    if (x.sub) { item.sub = x.sub; }
-    var also = alsoList(x).map(function (id) { var k = findCat(id); return k && k.name ? k.name : ""; }).filter(Boolean);
-    if (also.length) { item.also = also; }
+    var item = { id: clipTxt(x.id, 64), name: clipTxt(x.name, 80), ref: clipTxt(x.ref, 40), qty: orderQty(x) };
+    var price = Number(x.price) || 0;
+    if (price > 0) { item.price = Math.round(price * 100) / 100; }
+    var cat = clipTxt(c.name, 40);
+    if (cat) { item.category = cat; }
     return item;
   }
   var prixBusy = false, prixMsg = "", prixBad = false;
