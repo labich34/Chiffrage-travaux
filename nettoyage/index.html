@@ -86,6 +86,7 @@ body.embed .wrap{padding:0 0 10px}
 .ed4{display:flex;gap:6px;margin:-6px 0 16px}
 .ed4 button{flex:1;font:inherit;font-size:.8rem;font-weight:600;padding:9px 6px;border-radius:10px;border:1px solid var(--bd);background:rgba(255,255,255,.04);color:var(--txt);cursor:pointer}
 .ed4 button.v-ok{border-color:rgba(52,211,153,.4);color:var(--grn)}
+.late{font-size:.78rem;font-weight:700;color:var(--red);margin-top:4px}
 .later{opacity:.55;cursor:default}
 .ed3{margin:-8px 0 14px}
 .ed3 textarea{width:100%;font:inherit;font-size:.85rem;padding:9px 11px;border-radius:10px;border:1px solid rgba(251,146,60,.35);background:rgba(251,146,60,.06);color:var(--org);resize:vertical;min-height:40px}
@@ -273,6 +274,8 @@ function render(){
     h+='<div class="ph '+phCls+'" onclick="event.stopPropagation();tapPhoto(\''+e.id+'\')">'+(src?'<img src="'+esc(src)+'" alt="" loading="lazy">':(admin?'<span class="cam">📷</span><span>Ajouter</span>':'<span class="cam" style="opacity:.4">🧽</span>'))+'</div>';
     h+='<div class="info"><div class="nm">'+esc(e.nom)+(FREQ_TAG[e.freq]&&e.start?'<span class="tag">'+FREQ_TAG[e.freq]+'</span>':'')+'</div>';
     var who=(admin&&t&&st.by&&st.by[e.id])?' · <b>'+esc(st.by[e.id])+'</b>':'';
+    var od=t?null:overdueSince(e,st,S.week);
+    if(od)h+='<div class="late">⏰ Reporté — prévu semaine '+isoWeek(pd(od))+'</div>';
     if(e.note)h+='<div class="note">'+esc(e.note)+'</div>';
     if(e.video)h+='<button class="vbtn" onclick="event.stopPropagation();playVideo(\''+e.id+'\')">▶️ Voir comment faire</button>';
     h+='<div class="st">'+(t?'✓ Fait '+fmtTs(t)+who:'Pas encore fait')+'</div></div>';
@@ -301,9 +304,19 @@ var FREQ_LBL={1:'Chaque semaine',2:'Toutes les 2 semaines',3:'Toutes les 3 semai
 var FREQ_TAG={2:'1×/2 sem.',3:'1×/3 sem.',4:'1×/mois'};
 function weeksBetween(a,b){return Math.round((pd(b)-pd(a))/(7*864e5))}
 function isDue(e,w){var f=+e.freq||1;if(f<=1||!e.start)return true;var n=weeksBetween(e.start,w);return ((n%f)+f)%f===0}
+// semaine prévue la plus récente <= w (null si avant le départ)
+function lastSched(e,w){var f=+e.freq||1,n=weeksBetween(e.start,w);if(n<0)return null;return ymd(addDays(pd(e.start),7*(n-(n%f))))}
+// reporté : la semaine prévue est passée et l'équipement n'a été coché depuis
+function overdueSince(e,s,w){
+  var f=+e.freq||1;if(f<=1||!e.start||isDue(e,w))return null;
+  var L=lastSched(e,w);if(!L)return null;
+  var list=(s.dw&&s.dw[e.id])||[];
+  for(var i=0;i<list.length;i++){if(list[i]>=L&&list[i]<w)return null}
+  return L;
+}
 function nextDue(e,w){for(var i=1;i<=8;i++){var x=ymd(addDays(pd(w),7*i));if(isDue(e,x))return x}return null}
-function dueList(s,w){var r=[];for(var i=0;i<s.eq.length;i++){var e=s.eq[i];if(isDue(e,w)||s.done[e.id])r.push(e)}return r}
-function laterList(s,w){var r=[];for(var i=0;i<s.eq.length;i++){var e=s.eq[i];if(!isDue(e,w)&&!s.done[e.id])r.push(e)}return r}
+function dueList(s,w){var r=[];for(var i=0;i<s.eq.length;i++){var e=s.eq[i];if(isDue(e,w)||s.done[e.id]||overdueSince(e,s,w))r.push(e)}return r}
+function laterList(s,w){var r=[];for(var i=0;i<s.eq.length;i++){var e=s.eq[i];if(!isDue(e,w)&&!s.done[e.id]&&!overdueSince(e,s,w))r.push(e)}return r}
 function restant(s){var l=dueList(s,S.data.week),n=0;for(var i=0;i<l.length;i++){if(!s.done[l[i].id])n++}return n}
 
 function keyLink(key){return location.origin+location.pathname+'?k='+encodeURIComponent(key)}

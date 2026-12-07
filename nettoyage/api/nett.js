@@ -74,13 +74,14 @@ function auth(cfg, key) {
 
 async function readSite(site, week, prune) {
   const blobs = await listAll(site + '/');
-  const eqB = [], done = {}, by = {}, photos = {}, old = [];
+  const eqB = [], done = {}, by = {}, dw = {}, photos = {}, old = [];
   const lim = addWeeks(curMonday(), -KEEP_WEEKS);
   for (const b of blobs) {
     const rest = b.pathname.slice(site.length + 1);
     if (rest.startsWith('eq/')) eqB.push(b);
     else if (rest.startsWith('done/')) {
       const parts = rest.split('/'); // done/<lundi>/<id>[/<pid>]
+      if (parts[2] && parts[1] <= week) { (dw[parts[2]] = dw[parts[2]] || {})[parts[1]] = 1; }
       if (parts[1] === week) {
         const t = new Date(b.uploadedAt).getTime();
         if (!done[parts[2]] || t > done[parts[2]]) { done[parts[2]] = t; by[parts[2]] = parts[3] || '_'; }
@@ -101,7 +102,9 @@ async function readSite(site, week, prune) {
   }
   const ph = {};
   for (const id in photos) ph[id] = photos[id].url;
-  return { nom: SITES[site], eq, done, by, photos: ph };
+  const dwl = {};
+  for (const id in dw) dwl[id] = Object.keys(dw[id]).sort();
+  return { nom: SITES[site], eq, done, by, dw: dwl, photos: ph };
 }
 
 function okId(s) { return typeof s === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(s); }
