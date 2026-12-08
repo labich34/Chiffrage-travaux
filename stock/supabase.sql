@@ -215,3 +215,50 @@ end $$;
 
 revoke execute on function public.admin_set_order(text, jsonb) from public;
 grant execute on function public.admin_set_order(text, jsonb) to anon, authenticated;
+-- Demandes de commande faites par les collaborateurs depuis la borne
+create table if not exists public.order_requests (
+  id bigserial primary key,
+  item_id text not null references public.items(id) on delete cascade,
+  qty int not null check (qty between 1 and 999),
+  who text not null,
+  resto text not null default '',
+  note text not null default '',
+  at timestamptz not null default now(),
+  done boolean not null default false
+);
+alter table public.order_requests enable row level security;
+revoke all on public.order_requests from anon, authenticated;
+
+create or replace function public.request_order(p_id text, p_qty int, p_who text, p_resto text, p_note text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_qty is null or p_qty < 1 or p_qty > 999 then raise exception 'Quantité invalide'; end if;
+  if length(trim(coalesce(p_who,''))) < 2 then raise exception 'Nom obligatoire'; end if;
+  if not exists (select 1 from public.items where id = p_id) then raise exception 'Article introuvable'; end if;
+  if (select count(*) from public.order_requests where not done) >= 500 then raise exception 'Trop de demandes en attente'; end if;
+  insert into public.order_requests (item_id, qty, who, resto, note)
+  values (p_id, p_qty, left(trim(p_who), 60), left(coalesce(p_resto,''), 40), left(coalesce(p_note,''), 200));
+end $$;
+
+create or replace function public.admin_requests(p_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform public._assert_pin(p_pin);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'item_id', r.item_id, 'qty', r.qty, 'who', r.who,
+    'resto', r.resto, 'note', r.note, 'at', r.at) order by r.at desc)
+    from public.order_requests r where not r.done), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_request_done(p_pin text, p_id bigint) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform public._assert_pin(p_pin);
+  update public.order_requests set done = true where id = p_id;
+end $$;
+
+revoke execute on function public.request_order(text, int, text, text, text) from public;
+revoke execute on function public.admin_requests(text) from public;
+revoke execute on function public.admin_request_done(text, bigint) from public;
+grant execute on function public.request_order(text, int, text, text, text) to anon, authenticated;
+grant execute on function public.admin_requests(text) to anon, authenticated;
+grant execute on function public.admin_request_done(text, bigint) to anon, authenticated;

@@ -219,7 +219,7 @@ body.kiosk.ksearch .search{display:block}
 .big b{font-size:clamp(24px,3.4vw,34px);font-weight:800;line-height:1.05;display:block;margin-top:18px}
 .big small{font-size:15px;opacity:.88;font-weight:600}
 .big.out{background:linear-gradient(140deg,#1e3a8a,#2563eb)}
-.big.in{background:linear-gradient(140deg,#0f766e,#16a34a)}
+.big.in{background:linear-gradient(140deg,#0f766e,#16a34a)}.big.ord{background:linear-gradient(140deg,#f59e0b,#fbbf24);color:#14213d;grid-column:1/-1;min-height:150px}.big.ord .bi{background:rgba(255,255,255,.45)}.who .tagm.ord{background:#f59e0b;color:#14213d}.kc .go.ord{background:#f59e0b;color:#14213d}.rq{display:flex;gap:12px;align-items:center;background:#fff8e6;border:2px solid #fbbf24;border-radius:16px;padding:10px;margin-bottom:10px}.rq .ph{width:70px;height:50px;border-radius:10px;background:#fff center/contain no-repeat;flex:none}.rq .t{flex:1;min-width:0}.rq .q{font-size:22px;font-weight:800;color:#b45309;min-width:48px;text-align:center}.rqh{display:flex;align-items:center;gap:8px;margin:6px 0 10px;font-size:18px;font-weight:800;color:#b45309}.rqh span{background:#f59e0b;color:#fff;border-radius:999px;padding:2px 10px;font-size:14px}.done .ok.ord{background:#f59e0b}
 .steps{display:flex;gap:6px;margin:2px 0 18px;flex-wrap:wrap}
 .stp{display:flex;align-items:center;gap:6px;padding:7px 12px 7px 7px;border-radius:999px;background:#fff;font-size:13px;font-weight:700;color:var(--mut);box-shadow:var(--sh)}
 .stp i{width:22px;height:22px;border-radius:50%;background:var(--card2);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:12px}
@@ -469,6 +469,18 @@ body.kiosk.ksearch .search{display:block}
       this.save(); cb(null, it.qty);
     },
     moves: function (pin, cb) { cb(null, this.data.moves || []); },
+    requestOrder: function (id, q, who, resto, note, cb) {
+      if (!findItem(id, this.data.items)) { return cb("Article introuvable"); }
+      if (!this.data.requests) { this.data.requests = []; }
+      this.data.rqSeq = (this.data.rqSeq || 0) + 1;
+      this.data.requests.unshift({ id: this.data.rqSeq, item_id: id, qty: q, who: who, resto: resto || "", note: note || "", at: new Date().toISOString() });
+      this.save(); cb(null);
+    },
+    requests: function (pin, cb) { cb(null, (this.data.requests || []).slice()); },
+    requestDone: function (pin, rid, cb) {
+      this.data.requests = (this.data.requests || []).filter(function (r) { return r.id !== rid; });
+      this.save(); cb(null);
+    },
     setLocs: function (pin, list, cb) {
       var self = this;
       list.forEach(function (l) { var it = findItem(l.id, self.data.items); if (it) { it.loc = l.loc; } });
@@ -522,6 +534,9 @@ body.kiosk.ksearch .search{display:block}
     saveCat: function (pin, c, cb) { rpc("admin_save_cat", { p_pin: pin, p: c }, cb); },
     deleteCat: function (pin, id, cb) { rpc("admin_delete_cat", { p_pin: pin, p_id: id }, cb); },
     moves: function (pin, cb) { rpc("admin_movements", { p_pin: pin }, cb); },
+    requestOrder: function (id, q, who, resto, note, cb) { rpc("request_order", { p_id: id, p_qty: q, p_who: who, p_resto: resto || "", p_note: note || "" }, cb); },
+    requests: function (pin, cb) { rpc("admin_requests", { p_pin: pin }, cb); },
+    requestDone: function (pin, rid, cb) { rpc("admin_request_done", { p_pin: pin, p_id: rid }, cb); },
     setLocs: function (pin, list, cb) { rpc("admin_set_locs", { p_pin: pin, p: list }, cb); },
     setOrder: function (pin, o, cb) { rpc("admin_set_order", { p_pin: pin, p: o }, cb); },
     poll: function (cb) { rest("GET", "items?select=id,qty,updated_at", null, cb); }
@@ -564,7 +579,7 @@ body.kiosk.ksearch .search{display:block}
     $("btnLock").innerHTML = ico(S.admin ? "unlock" : "lock");
     $("qclr").style.display = S.q ? "flex" : "none";
     var lowN = S.items.filter(low).length;
-    $("btnOrder").textContent = "À commander (" + lowN + ")";
+    $("btnOrder").textContent = "À commander (" + lowN + ")" + (RQ && RQ.length ? " · " + RQ.length + " demande" + (RQ.length > 1 ? "s" : "") : "");
     $("btnSeed").style.display = (S.admin && !LOCAL && S.items.length === 0) ? "inline-flex" : "none";
     if (S.q) { h = renderSearch(); }
     else if (S.view === "cat" && findCat(S.cat)) { h = renderCat(); }
@@ -733,10 +748,31 @@ body.kiosk.ksearch .search{display:block}
     var box = $("orderRows");
     if (box) { box.innerHTML = orderRowsHtml(orderFiltered(orderList())); }
   }
+  var RQ = null;
+  function loadRequests() {
+    DB.requests(S.pin, function (err, rows) {
+      if (err) { RQ = []; } else { RQ = (rows || []).filter(function (r) { return r && r.item_id; }); }
+      if (S.admin) { render(); }
+    });
+  }
+  function requestsHtml() {
+    if (RQ === null) { return '<div class="rqh">Demandes des collaborateurs…</div>'; }
+    if (!RQ.length) { return ""; }
+    return '<div class="rqh">Demandes des collaborateurs <span>' + RQ.length + "</span></div>" + RQ.map(function (r) {
+      var it = findItem(r.item_id), d = r.at ? new Date(r.at) : null;
+      return '<div class="rq"><div class="ph" style="background-image:' + esc(cssUrl(it && it.photo)) + '"></div>' +
+        '<div class="q">' + (parseInt(r.qty, 10) || 0) + "×</div>" +
+        '<div class="t"><b>' + esc(it ? it.name : "Article supprimé") + "</b><br><small>" + esc(r.who) + (r.resto ? " · " + esc(r.resto) : "") +
+        (d && !isNaN(d) ? " · " + ("0" + d.getDate()).slice(-2) + "." + ("0" + (d.getMonth() + 1)).slice(-2) : "") +
+        (it ? " · stock " + it.qty + (it.ref ? " · #" + esc(it.ref) : "") : "") + "</small>" +
+        (r.note ? '<br><small style="color:#b45309">« ' + esc(r.note) + " »</small>" : "") + "</div>" +
+        '<button class="ib" data-act="rqDone" data-v="' + esc(String(r.id)) + '" title="Commande passée">✓ Commandé</button></div>';
+    }).join("");
+  }
   function renderOrder() {
     var all = orderList();
     var q = S.orderQ || "";
-    var h = '<div class="crumb"><button class="ib" data-act="home">' + ico("back") + '</button><h1><span class="cic">' + ico("cart") + "</span>À commander</h1></div>";
+    var h = '<div class="crumb"><button class="ib" data-act="home">' + ico("back") + '</button><h1><span class="cic">' + ico("cart") + "</span>À commander</h1></div>" + requestsHtml();
     if (!all.length) { return h + '<div class="empty-st">' + ico("check") + "Rien à commander</div>"; }
     h += '<div class="ofind"><span class="ic">' + ico("search") + "</span>" +
       '<input id="orderQ" type="search" inputmode="search" enterkeyhint="search" placeholder="Nom, référence, catégorie…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" value="' + esc(q) + '">' +
@@ -846,7 +882,7 @@ body.kiosk.ksearch .search{display:block}
     DB.checkPin(v, function (err, ok) {
       if (err) { $("fErr").textContent = String(err); return; }
       if (!ok) { modalCtx.v = ""; drawPin(); $("fErr").textContent = "PIN incorrect"; return; }
-      S.admin = true; S.pin = v; S.view = "home"; S.q = ""; $("q").value = ""; touchAdmin(); closeSheet(); render(); toast("Mode gestion activé");
+      S.admin = true; S.pin = v; S.view = "home"; S.q = ""; $("q").value = ""; touchAdmin(); closeSheet(); RQ = null; render(); loadRequests(); toast("Mode gestion activé");
     });
   }
   function openPinChange() {
@@ -1039,13 +1075,13 @@ body.kiosk.ksearch .search{display:block}
   var K = { step: "start", mode: "out", who: "", resto: "", cat: null, sub: "", res: null };
   function kReset() { K = { step: "start", mode: "out", who: "", resto: "", cat: null, sub: "", res: null }; S.q = ""; $("q").value = ""; }
   function kSteps() {
-    var lab = ["Qui", "Pièce", "Quantité", "Emplacement"], cur = { who: 0, cats: 1, items: 1, done: 3 }[K.step];
+    var lab = ["Qui", "Pièce", "Quantité", K.mode === "ord" ? "Envoyé" : "Emplacement"], cur = { who: 0, cats: 1, items: 1, done: 3 }[K.step];
     return '<div class="steps">' + lab.map(function (l, i) {
       return '<div class="stp' + (i < cur ? " ok" : (i === cur ? " on" : "")) + '"><i>' + (i < cur ? "✓" : (i + 1)) + "</i><span>" + l + "</span></div>";
     }).join("") + "</div>";
   }
   function kWho() {
-    return '<div class="who"><span class="tagm' + (K.mode === "in" ? " in" : "") + '">' + (K.mode === "out" ? "Retrait" : "Ajout") + "</span>" +
+    return '<div class="who"><span class="tagm' + (K.mode === "in" ? " in" : (K.mode === "ord" ? " ord" : "")) + '">' + ({ out: "Retrait", "in": "Ajout", ord: "Commande" })[K.mode] + "</span>" +
       esc(K.who) + (K.resto ? " · " + esc(K.resto) : "") + '<span class="sp"></span><button data-act="kCancel">Annuler</button></div>';
   }
   function renderKiosk() {
@@ -1056,12 +1092,13 @@ body.kiosk.ksearch .search{display:block}
     if (K.step === "start") {
       h = '<div class="start"><h1>Stock franchise</h1><p>Choisis ce que tu veux faire. L\'emplacement de la pièce s\'affiche à la fin.</p>' +
         '<div class="bigs"><button class="big out" data-act="kMode" data-v="out"><span class="bi">' + ico("box") + "</span><span><b>Retirer du matériel</b><small>Je prends une pièce pour un resto</small></span></button>" +
-        '<button class="big in" data-act="kMode" data-v="in"><span class="bi">' + ico("check") + "</span><span><b>Ajouter du matériel</b><small>Je range une livraison ou un retour</small></span></button></div></div>";
+        '<button class="big in" data-act="kMode" data-v="in"><span class="bi">' + ico("check") + "</span><span><b>Ajouter du matériel</b><small>Je range une livraison ou un retour</small></span></button>" +
+        '<button class="big ord" data-act="kMode" data-v="ord"><span class="bi">' + ico("cart") + "</span><span><b>Commander</b><small>Il en manque ? Je demande une commande d'un article du stock</small></span></button></div></div>";
     } else if (K.step === "who") {
-      h = kSteps() + '<div class="panel"><h2>' + (K.mode === "out" ? "Qui retire ?" : "Qui ajoute ?") + "</h2>" +
+      h = kSteps() + '<div class="panel"><h2>' + ({ out: "Qui retire ?", "in": "Qui ajoute ?", ord: "Qui demande la commande ?" })[K.mode] + "</h2>" +
         '<div class="fld"><label>Ton nom et prénom</label><input id="kName" name="k' + Date.now() + '" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" value="' + esc(K.who) + '" placeholder="Prénom Nom">' +
         '<div class="chips">' + recentNames().map(function (n) { return '<button class="chip" data-act="kName" data-v="' + esc(n) + '">' + esc(n) + "</button>"; }).join("") + "</div></div>" +
-        (K.mode === "out" ? '<div class="fld"><label>Pour quel restaurant ?</label><div class="restos">' +
+        (K.mode !== "in" ? '<div class="fld"><label>Pour quel restaurant ?</label><div class="restos">' +
           RESTOS.map(function (r) { return '<button class="resto' + (K.resto === r ? " on" : "") + '" data-act="kResto" data-v="' + esc(r) + '">' + esc(r) + "</button>"; }).join("") + "</div></div>" : "") +
         '<div class="err" id="kErr"></div><div class="acts"><button class="btn-g" data-act="kCancel">Annuler</button><button class="btn-y" data-act="kWhoOk">Continuer</button></div></div>';
     } else if (K.step === "cats") {
@@ -1114,7 +1151,7 @@ body.kiosk.ksearch .search{display:block}
       return '<button class="kc' + (K.mode === "out" && x.qty === 0 ? " zero" : "") + '" data-act="kPick" data-id="' + esc(x.id) + '">' +
         '<div class="ph" style="background-image:' + esc(cssUrl(x.photo)) + '">' + (x.photo ? "" : ico("box")) + "</div>" +
         '<div class="bd"><div class="nm">' + esc(x.name) + '</div><div class="meta">' + (showCat && c ? esc(c.name) + " · " : "") + (x.sub ? esc(x.sub) + " · " : "") + (x.ref ? "#" + esc(x.ref) : "") + "</div></div>" +
-        '<div class="ft"><span><b>' + x.qty + "</b> <small>en stock</small></span><span class=\"go\">" + (K.mode === "out" && x.qty === 0 ? "Rupture" : "Choisir") + "</span></div></button>";
+        '<div class="ft"><span><b>' + x.qty + "</b> <small>en stock</small></span><span class=\"go" + (K.mode === "ord" ? " ord" : "") + "\">" + (K.mode === "out" && x.qty === 0 ? "Rupture" : (K.mode === "ord" ? "Commander" : "Choisir")) + "</span></div></button>";
     }).join("") + "</div>";
   }
   function kPick(id) {
@@ -1122,8 +1159,9 @@ body.kiosk.ksearch .search{display:block}
     if (K.mode === "out" && it.qty === 0) { return toast("Rupture de stock : préviens le responsable maintenance", true); }
     var h = '<div class="qinfo"><div class="ph" style="background-image:' + esc(cssUrl(it.photo)) + '"></div><div><h3>' + esc(it.name) + "</h3>" +
       '<div class="sub" style="margin:0">' + it.qty + " en stock" + (it.ref ? " · #" + esc(it.ref) : "") + "</div></div></div>" +
-      '<div class="fld" style="margin-top:16px;text-align:center"><label>' + (K.mode === "out" ? "Combien en prends-tu ?" : "Combien en ajoutes-tu ?") + "</label>" +
+      '<div class="fld" style="margin-top:16px;text-align:center"><label>' + ({ out: "Combien en prends-tu ?", "in": "Combien en ajoutes-tu ?", ord: "Combien faut-il en commander ?" })[K.mode] + "</label>" +
       '<div class="stepper"><button class="m" data-act="kQ" data-v="-1">−</button><output id="kQv">1</output><button class="p" data-act="kQ" data-v="1">+</button></div></div>' +
+      (K.mode === "ord" ? '<div class="fld"><label>Remarque (facultatif)</label><input id="kNote" maxlength="200" autocomplete="off" placeholder="Ex : urgent, cassé, pour le week-end…"></div>' : "") +
       '<div class="err" id="fErr"></div><div class="acts"><button class="btn-g" data-act="close">Retour</button><button class="btn-y" data-act="kGo">Valider</button></div>';
     openSheet(h, { kind: "kqty", id: id, q: 1 });
     kQdraw();
@@ -1133,10 +1171,20 @@ body.kiosk.ksearch .search{display:block}
     $("kQv").textContent = modalCtx.q;
     var b = document.querySelectorAll("#sheet .stepper button");
     b[0].disabled = modalCtx.q <= 1; b[1].disabled = modalCtx.q >= max;
-    document.querySelector("#sheet [data-act=kGo]").textContent = (K.mode === "out" ? "Retirer " : "Ajouter ") + modalCtx.q;
+    document.querySelector("#sheet [data-act=kGo]").textContent = ({ out: "Retirer ", "in": "Ajouter ", ord: "Demander " })[K.mode] + modalCtx.q;
   }
   function kGo() {
     var c = modalCtx; if (c.busy) { return; } c.busy = true;
+    if (K.mode === "ord") {
+      var note = ($("kNote") && $("kNote").value || "").replace(/\s+/g, " ").trim();
+      return DB.requestOrder(c.id, c.q, K.who, K.resto, note, function (err) {
+        c.busy = false;
+        if (err) { $("fErr").textContent = String(err); return; }
+        K.res = { id: c.id, q: c.q }; K.step = "done"; S.q = ""; $("q").value = "";
+        closeSheet(); render(); window.scrollTo(0, 0);
+        clearTimeout(kDoneT); kDoneT = setTimeout(function () { if (K.step === "done" && !S.admin) { kReset(); render(); } }, 60000);
+      });
+    }
     var delta = K.mode === "out" ? -c.q : c.q;
     DB.adjust(c.id, delta, K.who, K.mode === "out" ? K.resto : "", function (err, nq) {
       c.busy = false;
@@ -1155,6 +1203,12 @@ body.kiosk.ksearch .search{display:block}
   }
   function renderDone() {
     var it = findItem(K.res.id); if (!it) { kReset(); return ""; }
+    if (K.mode === "ord") {
+      return '<div class="done"><div class="ok ord">' + ico("cart") + "</div><h1>Demande de commande envoyée : " + K.res.q + " × " + esc(it.name) + "</h1>" +
+        '<div class="lead">Le responsable maintenance va s\'en occuper. Merci !</div>' +
+        (it.photo ? '<div class="pic" style="background-image:' + esc(cssUrl(it.photo)) + '"></div>' : "") +
+        '<div class="acts"><button class="btn-g" data-act="kAgain">Commander autre chose</button><button class="btn-y" data-act="kEnd">Terminé</button></div></div>';
+    }
     var p = locParts(it.loc), h = '<div class="done"><div class="ok">' + ico("check") + "</div>" +
       "<h1>" + (K.mode === "out" ? "Retrait enregistré" : "Ajout enregistré") + " : " + K.res.q + " × " + esc(it.name) + "</h1>" +
       '<div class="lead">' + (K.mode === "out" ? "Va la chercher ici" : "Range-la ici") + "</div>";
@@ -1419,7 +1473,13 @@ body.kiosk.ksearch .search{display:block}
       case "editCat": openCatEdit(id); break;
       case "saveCat": saveCat(); break;
       case "delCat": delCat(); break;
-      case "toOrder": S.q = ""; $("q").value = ""; S.orderQ = ""; S.view = "order"; render(); window.scrollTo(0, 0); break;
+      case "toOrder": S.q = ""; $("q").value = ""; S.orderQ = ""; S.view = "order"; render(); window.scrollTo(0, 0); loadRequests(); break;
+      case "rqDone":
+        DB.requestDone(S.pin, parseInt(v, 10), function (err) {
+          if (err) { return toast(String(err), true); }
+          RQ = (RQ || []).filter(function (r) { return String(r.id) !== v; }); render(); toast("✓ Demande traitée");
+        });
+        break;
       case "meilleursPrix": sendPrix(); break;
       case "seed": seedRemote(); break;
       case "toPlan": S.q = ""; $("q").value = ""; S.view = "plan"; render(); window.scrollTo(0, 0); break;
@@ -1432,7 +1492,7 @@ body.kiosk.ksearch .search{display:block}
       case "kWhoOk":
         K.who = ($("kName").value || "").replace(/\s+/g, " ").trim();
         if (K.who.length < 2) { $("kErr").textContent = "Indique ton nom."; break; }
-        if (K.mode === "out" && !K.resto) { $("kErr").textContent = "Choisis le restaurant."; break; }
+        if (K.mode !== "in" && !K.resto) { $("kErr").textContent = "Choisis le restaurant."; break; }
         pushName(K.who); K.step = "cats"; render(); window.scrollTo(0, 0); break;
       case "kCancel": kReset(); closeSheet(); render(); window.scrollTo(0, 0); break;
       case "kCat": K.cat = id; K.sub = ""; K.step = "items"; S.q = ""; $("q").value = ""; render(); window.scrollTo(0, 0); break;
