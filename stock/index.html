@@ -1182,7 +1182,7 @@ body.kiosk.ksearch .search{display:block}
         if (err) { $("fErr").textContent = String(err); return; }
         K.res = { id: c.id, q: c.q }; K.step = "done"; S.q = ""; $("q").value = "";
         closeSheet(); render(); window.scrollTo(0, 0);
-        clearTimeout(kDoneT); kDoneT = setTimeout(function () { if (K.step === "done" && !S.admin) { kReset(); render(); } }, 60000);
+        clearTimeout(kDoneT); kDoneT = setTimeout(function () { if (K.step === "done" && !S.admin) { kBackList(); } }, 60000);
       });
     }
     var delta = K.mode === "out" ? -c.q : c.q;
@@ -1193,10 +1193,20 @@ body.kiosk.ksearch .search{display:block}
       if (it) { it.qty = (typeof nq === "number") ? nq : it.qty + delta; }
       K.res = { id: c.id, q: c.q }; K.step = "done"; S.q = ""; $("q").value = "";
       closeSheet(); render(); window.scrollTo(0, 0);
-      clearTimeout(kDoneT); kDoneT = setTimeout(function () { if (K.step === "done" && !S.admin) { kReset(); render(); } }, 60000);
+      clearTimeout(kDoneT); kDoneT = setTimeout(function () { if (K.step === "done" && !S.admin) { kBackList(); } }, 60000);
     });
   }
   var kDoneT;
+  // « Terminé » : revient un cran en arrière (liste de la même catégorie / sous-catégorie), sans retaper nom et resto
+  function kBackList() {
+    clearTimeout(kDoneT);
+    var last = K.res && K.res.id;
+    K.res = null; S.q = ""; $("q").value = "";
+    K.step = K.cat && findCat(K.cat) ? "items" : "cats";
+    render();
+    var el = last && document.querySelector('.kc[data-id="' + last.replace(/"/g, "") + '"]');
+    if (el && el.scrollIntoView) { el.scrollIntoView({ block: "center" }); } else { window.scrollTo(0, 0); }
+  }
   function locParts(loc) {
     var m = /^A(\d+)\s*-\s*E(\d+)$/i.exec(String(loc || "").trim());
     return m ? [["Armoire", m[1]], ["Étagère", m[2]]] : null;
@@ -1207,7 +1217,7 @@ body.kiosk.ksearch .search{display:block}
       return '<div class="done"><div class="ok ord">' + ico("cart") + "</div><h1>Demande de commande envoyée : " + K.res.q + " × " + esc(it.name) + "</h1>" +
         '<div class="lead">Le responsable maintenance va s\'en occuper. Merci !</div>' +
         (it.photo ? '<div class="pic" style="background-image:' + esc(cssUrl(it.photo)) + '"></div>' : "") +
-        '<div class="acts"><button class="btn-g" data-act="kAgain">Commander autre chose</button><button class="btn-y" data-act="kEnd">Terminé</button></div></div>';
+        '<div class="acts"><button class="btn-g" data-act="kEnd">Quitter</button><button class="btn-y" data-act="kAgain">Terminé</button></div></div>';
     }
     var p = locParts(it.loc), h = '<div class="done"><div class="ok">' + ico("check") + "</div>" +
       "<h1>" + (K.mode === "out" ? "Retrait enregistré" : "Ajout enregistré") + " : " + K.res.q + " × " + esc(it.name) + "</h1>" +
@@ -1217,7 +1227,7 @@ body.kiosk.ksearch .search{display:block}
     else { h += '<div class="noloc">Emplacement pas encore défini : demande au responsable maintenance.</div>'; }
     h += (it.photo ? '<div class="pic" style="background-image:' + esc(cssUrl(it.photo)) + '"></div>' : "") +
       '<div class="rest">Stock restant : ' + it.qty + "</div>" +
-      '<div class="acts"><button class="btn-g" data-act="kAgain">' + (K.mode === "out" ? "Retirer une autre pièce" : "Ajouter une autre pièce") + '</button><button class="btn-y" data-act="kEnd">Terminé</button></div></div>';
+      '<div class="acts"><button class="btn-g" data-act="kEnd">Quitter</button><button class="btn-y" data-act="kAgain">Terminé</button></div></div>';
     return h;
   }
 
@@ -1502,7 +1512,7 @@ body.kiosk.ksearch .search{display:block}
       case "kQ": it = findItem(modalCtx.id); modalCtx.q = Math.max(1, Math.min(K.mode === "out" ? it.qty : 999, modalCtx.q + parseInt(v, 10))); kQdraw(); break;
       case "kGo": kGo(); break;
       case "togAlso": t.className = /\bon\b/.test(t.className) ? "chip" : "chip on"; break;
-      case "kAgain": K.step = "cats"; K.res = null; render(); window.scrollTo(0, 0); break;
+      case "kAgain": kBackList(); break;
       case "kEnd": kReset(); render(); window.scrollTo(0, 0); break;
     }
   }
