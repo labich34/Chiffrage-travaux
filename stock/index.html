@@ -845,6 +845,20 @@ body.kiosk.ksearch .search{display:block}
     openSheet(h, { kind: "adjust", id: id, delta: d, resto: "" });
   }
 
+  // mode gestion : validation directe, sans nom ni restaurant (tracé « Gestion » dans les mouvements)
+  function quickAdjust(id) {
+    var it = findItem(id), d = S.pend[id] || 0;
+    if (!it || !d || S.busyAdj) { return; }
+    S.busyAdj = true;
+    DB.adjust(id, d, "Gestion", "", function (err, newQty) {
+      S.busyAdj = false;
+      if (err) { toast(String(err), true); reload(); return; }
+      it = findItem(id);
+      if (it) { it.qty = (typeof newQty === "number") ? newQty : it.qty + d; }
+      delete S.pend[id]; refreshCard(id);
+      toast((d < 0 ? "✓ " + Math.abs(d) + " retiré" + (Math.abs(d) > 1 ? "s" : "") : "✓ " + d + " ajouté" + (d > 1 ? "s" : "")) + " — stock " + (it ? it.qty : "?"));
+    });
+  }
   function doAdjust() {
     var c = modalCtx, name = ($("fName").value || "").replace(/\s+/g, " ").trim();
     if (name.length < 2) { $("fErr").textContent = "Indique ton nom."; return; }
@@ -1460,7 +1474,7 @@ body.kiosk.ksearch .search{display:block}
         break;
       case "dec": it = findItem(id); if (it && it.qty + (S.pend[id] || 0) > 0) { S.pend[id] = (S.pend[id] || 0) - 1; if (!S.pend[id]) { delete S.pend[id]; } refreshCard(id); } break;
       case "inc": S.pend[id] = (S.pend[id] || 0) + 1; if (!S.pend[id]) { delete S.pend[id]; } refreshCard(id); break;
-      case "confirm": openConfirm(id); break;
+      case "confirm": quickAdjust(id); break;
       case "pickName": $("fName").value = v; markOn(t, "chip"); $("fErr").textContent = ""; break;
       case "pickResto": modalCtx.resto = v; markOn(t, "resto"); $("fErr").textContent = ""; break;
       case "doAdjust": doAdjust(); break;
