@@ -219,7 +219,8 @@ body.kiosk.ksearch .search{display:block}
 .big b{font-size:clamp(24px,3.4vw,34px);font-weight:800;line-height:1.05;display:block;margin-top:18px}
 .big small{font-size:15px;opacity:.88;font-weight:600}
 .big.out{background:linear-gradient(140deg,#1e3a8a,#2563eb)}
-.big.in{background:linear-gradient(140deg,#0f766e,#16a34a)}.big.ord{background:linear-gradient(140deg,#f59e0b,#fbbf24);color:#14213d;grid-column:1/-1;min-height:150px}.big.ord .bi{background:rgba(255,255,255,.45)}.who .tagm.ord{background:#f59e0b;color:#14213d}.kc .go.ord{background:#f59e0b;color:#14213d}.rq{display:flex;gap:12px;align-items:center;background:#fff8e6;border:2px solid #fbbf24;border-radius:16px;padding:10px;margin-bottom:10px}.rq .ph{width:70px;height:50px;border-radius:10px;background:#fff center/contain no-repeat;flex:none}.rq .t{flex:1;min-width:0}.rq .q{font-size:22px;font-weight:800;color:#b45309;min-width:48px;text-align:center}.rqh{display:flex;align-items:center;gap:8px;margin:6px 0 10px;font-size:18px;font-weight:800;color:#b45309}.rqh span{background:#f59e0b;color:#fff;border-radius:999px;padding:2px 10px;font-size:14px}.done .ok.ord{background:#f59e0b}
+.big.in{background:linear-gradient(140deg,#0f766e,#16a34a)}.cond{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.cond button{padding:14px 10px;border-radius:16px;background:var(--card2);font-weight:800;font-size:16px;border:2px solid transparent;display:flex;flex-direction:column;align-items:center;gap:2px}.cond button small{font-weight:600;color:var(--mut);font-size:13px}.cond button.on{background:var(--yl);color:var(--y);border-color:var(--y)}.cond button.on.o{background:#fff1e0;color:#b45309;border-color:#f59e0b}.cond button:disabled{opacity:.4}.seg{display:flex;gap:6px;margin:8px 4px 0}.seg button{flex:1;padding:7px 4px;border-radius:12px;background:var(--card2);font-size:13px;font-weight:700;border:2px solid transparent}.seg button.on{background:var(--yl);color:var(--y);border-color:var(--y)}.seg button.on.o{background:#fff1e0;color:#b45309;border-color:#f59e0b}.tag-occ{display:inline-block;background:#f59e0b;color:#fff;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:800;margin-left:4px}
+.big.ord{background:linear-gradient(140deg,#f59e0b,#fbbf24);color:#14213d;grid-column:1/-1;min-height:150px}.big.ord .bi{background:rgba(255,255,255,.45)}.who .tagm.ord{background:#f59e0b;color:#14213d}.kc .go.ord{background:#f59e0b;color:#14213d}.rq{display:flex;gap:12px;align-items:center;background:#fff8e6;border:2px solid #fbbf24;border-radius:16px;padding:10px;margin-bottom:10px}.rq .ph{width:70px;height:50px;border-radius:10px;background:#fff center/contain no-repeat;flex:none}.rq .t{flex:1;min-width:0}.rq .q{font-size:22px;font-weight:800;color:#b45309;min-width:48px;text-align:center}.rqh{display:flex;align-items:center;gap:8px;margin:6px 0 10px;font-size:18px;font-weight:800;color:#b45309}.rqh span{background:#f59e0b;color:#fff;border-radius:999px;padding:2px 10px;font-size:14px}.done .ok.ord{background:#f59e0b}
 .steps{display:flex;gap:6px;margin:2px 0 18px;flex-wrap:wrap}
 .stp{display:flex;align-items:center;gap:6px;padding:7px 12px 7px 7px;border-radius:999px;background:#fff;font-size:13px;font-weight:700;color:var(--mut);box-shadow:var(--sh)}
 .stp i{width:22px;height:22px;border-radius:50%;background:var(--card2);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:12px}
@@ -469,11 +470,23 @@ body.kiosk.ksearch .search{display:block}
       this.save(); cb(null, it.qty);
     },
     moves: function (pin, cb) { cb(null, this.data.moves || []); },
-    requestOrder: function (id, q, who, resto, note, cb) {
+    adjust2: function (id, delta, who, resto, occ, cb) {
+      var it = findItem(id, this.data.items), k = occ ? "qty_occ" : "qty";
+      if (!it) { return cb("Article introuvable"); }
+      it[k] = parseInt(it[k], 10) || 0;
+      if (it[k] + delta < 0) { return cb("Stock insuffisant (reste " + it[k] + ")"); }
+      it[k] += delta;
+      if (!this.data.moves) { this.data.moves = []; }
+      this.data.moves.unshift({ name: it.name, delta: delta, who: who, resto: resto || "", occ: !!occ });
+      this.data.moves = this.data.moves.slice(0, 300);
+      this.save(); cb(null, it[k]);
+    },
+    adminAdjust: function (pin, id, delta, occ, cb) { this.adjust2(id, delta, "Gestion", "", occ, cb); },
+    requestOrder: function (id, q, who, resto, note, occ, cb) {
       if (!findItem(id, this.data.items)) { return cb("Article introuvable"); }
       if (!this.data.requests) { this.data.requests = []; }
       this.data.rqSeq = (this.data.rqSeq || 0) + 1;
-      this.data.requests.unshift({ id: this.data.rqSeq, item_id: id, qty: q, who: who, resto: resto || "", note: note || "", at: new Date().toISOString() });
+      this.data.requests.unshift({ id: this.data.rqSeq, item_id: id, qty: q, who: who, resto: resto || "", note: note || "", occ: !!occ, at: new Date().toISOString() });
       this.save(); cb(null);
     },
     requests: function (pin, cb) { cb(null, (this.data.requests || []).slice()); },
@@ -534,22 +547,25 @@ body.kiosk.ksearch .search{display:block}
     saveCat: function (pin, c, cb) { rpc("admin_save_cat", { p_pin: pin, p: c }, cb); },
     deleteCat: function (pin, id, cb) { rpc("admin_delete_cat", { p_pin: pin, p_id: id }, cb); },
     moves: function (pin, cb) { rpc("admin_movements", { p_pin: pin }, cb); },
-    requestOrder: function (id, q, who, resto, note, cb) { rpc("request_order", { p_id: id, p_qty: q, p_who: who, p_resto: resto || "", p_note: note || "" }, cb); },
+    requestOrder: function (id, q, who, resto, note, occ, cb) { rpc("request_order2", { p_id: id, p_qty: q, p_who: who, p_resto: resto || "", p_note: note || "", p_occ: !!occ }, cb); },
+    adjust2: function (id, delta, who, resto, occ, cb) { rpc("adjust_stock2", { p_id: id, p_delta: delta, p_who: who, p_resto: resto || "", p_occ: !!occ }, cb); },
+    adminAdjust: function (pin, id, delta, occ, cb) { rpc("admin_adjust", { p_pin: pin, p_id: id, p_delta: delta, p_occ: !!occ }, cb); },
     requests: function (pin, cb) { rpc("admin_requests", { p_pin: pin }, cb); },
     requestDone: function (pin, rid, cb) { rpc("admin_request_done", { p_pin: pin, p_id: rid }, cb); },
     setLocs: function (pin, list, cb) { rpc("admin_set_locs", { p_pin: pin, p: list }, cb); },
     setOrder: function (pin, o, cb) { rpc("admin_set_order", { p_pin: pin, p: o }, cb); },
-    poll: function (cb) { rest("GET", "items?select=id,qty,updated_at", null, cb); }
+    poll: function (cb) { rest("GET", "items?select=id,qty,qty_occ,updated_at", null, cb); }
   };
   var DB = LOCAL ? Local : Remote;
 
   function fixNum(it) {
-    it.qty = parseInt(it.qty, 10) || 0; it.min = parseInt(it.min, 10) || 0;
+    it.qty = parseInt(it.qty, 10) || 0; it.qty_occ = parseInt(it.qty_occ, 10) || 0; it.min = parseInt(it.min, 10) || 0;
     it.price = Number(it.price) || 0; return it;
   }
 
   /* ---------- état ---------- */
   var S = {
+    cond: {},
     sub: "",
     cats: [], items: [], view: "home", cat: null, q: "",
     pend: {},            // id -> delta en attente
@@ -558,7 +574,8 @@ body.kiosk.ksearch .search{display:block}
   };
   function findItem(id, arr) { arr = arr || S.items; for (var i = 0; i < arr.length; i++) { if (arr[i].id === id) { return arr[i]; } } return null; }
   function findCat(id) { for (var i = 0; i < S.cats.length; i++) { if (S.cats[i].id === id) { return S.cats[i]; } } return null; }
-  function low(it) { return it.qty === 0 || (it.min > 0 && it.qty <= it.min); }
+  function tot(it) { return (it.qty || 0) + (it.qty_occ || 0); }
+  function low(it) { var t = tot(it); return t === 0 || (it.min > 0 && t <= it.min); }
   function alsoList(x) { return String(x.also || "").split(",").filter(Boolean); }
   function itemsOf(cid) { return S.items.filter(function (x) { return x.cat === cid || alsoList(x).indexOf(cid) >= 0; }).sort(byOrd); }
   function byOrd(a, b) { var d = (a.ord || 0) - (b.ord || 0); return d || byName(a, b); }
@@ -605,7 +622,7 @@ body.kiosk.ksearch .search{display:block}
     S.cats.slice().sort(grpSort)
       .forEach(function (c) { if (!groups[c.grp]) { groups[c.grp] = []; order.push(c.grp); } groups[c.grp].push(c); });
     var lowN = S.items.filter(low).length;
-    S.items.forEach(function (x) { total += x.qty * x.price; });
+    S.items.forEach(function (x) { total += tot(x) * x.price; });
     h += '<div class="hello"><h1>Que cherches-tu ?</h1><div class="stats">' +
       '<span class="stat"><i></i>' + S.items.length + " articles</span>" +
       (lowN ? '<span class="stat warn"><i></i>' + lowN + " à surveiller</span>" : "") +
@@ -615,7 +632,7 @@ body.kiosk.ksearch .search{display:block}
       h += "<h2>" + esc(g === "Machines" ? "Équipements" : g) + (S.org && S.pick && S.pick.t === "cat" && S.pick.cut ? '<button class="drop" data-act="orgDropGrp" data-v="' + esc(g) + '">Coller ici (à la fin)</button>' : "") + '</h2><div class="tiles">';
       groups[g].forEach(function (c) {
         var its = itemsOf(c.id), ph = [], lw = 0, val = 0;
-        its.forEach(function (x) { if (ph.length < 3 && x.photo) { ph.push(x.photo); } if (low(x)) { lw++; } val += x.qty * x.price; });
+        its.forEach(function (x) { if (ph.length < 3 && x.photo) { ph.push(x.photo); } if (low(x)) { lw++; } val += tot(x) * x.price; });
         var pk = S.org && isSel("cat", c.id);
         h += '<button class="tile' + (its.length ? "" : " empty") + (pk ? " pick" : "") + '" data-act="' + (S.org ? "orgCat" : "openCat") + '" data-id="' + esc(c.id) + '">' + catBadge(c) +
           (ph.length && !c.photo ? '<span class="thumbs">' + ph.map(function (u) { return '<span style="background-image:' + esc(cssUrl(u)) + '"></span>'; }).join("") + "</span>" : "") +
@@ -639,7 +656,7 @@ body.kiosk.ksearch .search{display:block}
   }
   function renderCat() {
     var c = findCat(S.cat), its = itemsOf(c.id), lw = its.filter(low).length, units = 0, h;
-    its.forEach(function (x) { units += x.qty; });
+    its.forEach(function (x) { units += tot(x); });
     h = '<div class="crumb"><button class="ib" data-act="home">' + ico("back") + "</button><h1></h1>" +
       (S.org && S.pick && S.pick.t === "item" && S.pick.cut ? '<button class="drop" data-act="orgDropEnd">Coller ici (à la fin)</button>' : "") +
       (S.admin && !S.org ? '<button class="ib" data-act="editCat" data-id="' + esc(c.id) + '">' + ico("pen") + " Modifier</button>" : "") + "</div>";
@@ -691,11 +708,11 @@ body.kiosk.ksearch .search{display:block}
   }
 
   function orderQty(it) {
-    var stock = parseInt(it.qty, 10) || 0, threshold = parseInt(it.min, 10) || 0, n = threshold - stock;
+    var stock = tot(it), threshold = parseInt(it.min, 10) || 0, n = threshold - stock;
     return n < 1 ? 1 : n;
   }
   function orderList() {
-    return S.items.filter(low).sort(function (a, b) { return a.qty - b.qty; });
+    return S.items.filter(low).sort(function (a, b) { return tot(a) - tot(b); });
   }
   function clipTxt(s, n) { return String(s || "").replace(/\s+/g, " ").trim().slice(0, n); }
   function prixItem(x) {
@@ -739,7 +756,7 @@ body.kiosk.ksearch .search{display:block}
       h += '<div class="li"><div class="ph" style="background-image:' + esc(cssUrl(x.photo)) + '"></div>' +
         '<div class="t"><b>' + esc(x.name) + "</b><br><small>" + esc(c ? c.name : "") + (x.ref ? " · #" + esc(x.ref) : "") +
         (x.loc ? " · " + esc(x.loc) : "") + "</small></div>" +
-        '<span class="badge ' + (x.qty === 0 ? "r" : "y") + '">' + x.qty + (x.min ? " / min " + x.min : "") + "</span>" +
+        '<span class="badge ' + (tot(x) === 0 ? "r" : "y") + '">' + tot(x) + (x.qty_occ ? " (" + x.qty_occ + " occ.)" : "") + (x.min ? " / min " + x.min : "") + "</span>" +
         '<button class="ib" data-act="editItem" data-id="' + esc(x.id) + '">' + ico("pen") + "</button></div>";
     });
     return h + "</div>";
@@ -759,12 +776,12 @@ body.kiosk.ksearch .search{display:block}
     if (RQ === null) { return '<div class="rqh">Demandes des collaborateurs…</div>'; }
     if (!RQ.length) { return ""; }
     return '<div class="rqh">Demandes des collaborateurs <span>' + RQ.length + "</span></div>" + RQ.map(function (r) {
-      var it = findItem(r.item_id), d = r.at ? new Date(r.at) : null;
+      var it = findItem(r.item_id), d = r.at ? new Date(r.at) : null, oc = r.occ === true || r.occ === "true";
       return '<div class="rq"><div class="ph" style="background-image:' + esc(cssUrl(it && it.photo)) + '"></div>' +
         '<div class="q">' + (parseInt(r.qty, 10) || 0) + "×</div>" +
-        '<div class="t"><b>' + esc(it ? it.name : "Article supprimé") + "</b><br><small>" + esc(r.who) + (r.resto ? " · " + esc(r.resto) : "") +
+        '<div class="t"><b>' + esc(it ? it.name : "Article supprimé") + "</b>" + (oc ? '<span class="tag-occ">Occasion</span>' : ' <small style="color:var(--mut)">(neuf)</small>') + "<br><small>" + esc(r.who) + (r.resto ? " · " + esc(r.resto) : "") +
         (d && !isNaN(d) ? " · " + ("0" + d.getDate()).slice(-2) + "." + ("0" + (d.getMonth() + 1)).slice(-2) : "") +
-        (it ? " · stock " + it.qty + (it.ref ? " · #" + esc(it.ref) : "") : "") + "</small>" +
+        (it ? " · stock " + it.qty + " neuf" + (it.qty_occ ? " + " + it.qty_occ + " occ." : "") + (it.ref ? " · #" + esc(it.ref) : "") : "") + "</small>" +
         (r.note ? '<br><small style="color:#b45309">« ' + esc(r.note) + " »</small>" : "") + "</div>" +
         '<button class="ib" data-act="rqDone" data-v="' + esc(String(r.id)) + '" title="Commande passée">✓ Commandé</button></div>';
     }).join("");
@@ -788,7 +805,8 @@ body.kiosk.ksearch .search{display:block}
         '<div class="bd"><div class="nm">' + esc(x.name) + '</div><div class="meta">' + (x.sub ? esc(x.sub) + " · " : "") + (x.ref ? "#" + esc(x.ref) : "") + "</div></div></div>";
     }
     var d = S.pend[x.id] || 0, c = findCat(x.cat);
-    var st = x.qty === 0 ? '<span class="badge r">Rupture</span>' : (low(x) ? '<span class="badge r">Stock bas</span>' : "");
+    var oc = !!S.cond[x.id], cq = oc ? x.qty_occ : x.qty;
+    var st = tot(x) === 0 ? '<span class="badge r">Rupture</span>' : (low(x) ? '<span class="badge r">Stock bas</span>' : "");
     return '<div class="card' + (d ? " pending" : "") + '" id="card-' + esc(x.id) + '">' +
       '<div class="ph' + (x.photo ? "" : " none") + '" style="background-image:' + esc(cssUrl(x.photo)) + '">' + (x.photo ? "" : ico("box")) +
       '<span class="loc' + (x.loc ? "" : " empty") + '">' + (x.loc ? ico("pin") + esc(x.loc) : "Emplacement ?") + "</span>" +
@@ -797,8 +815,10 @@ body.kiosk.ksearch .search{display:block}
       '<div class="bd"><div class="nm">' + esc(x.name) + '</div><div class="meta">' +
       (showCat && c ? esc(c.name) + (x.sub ? " › " + esc(x.sub) : "") + " · " : "") + (x.ref ? "#" + esc(x.ref) : "") +
       '<span class="pr"> · ' + esc(chf(x.price)) + "</span></div></div>" +
-      '<div class="qrow"><button class="qb m" data-act="dec" data-id="' + esc(x.id) + '"' + (x.qty + d <= 0 ? " disabled" : "") + ">−</button>" +
-      '<div class="qv"><b>' + (x.qty + d) + "</b><small>en stock</small>" +
+      '<div class="seg"><button class="' + (oc ? "" : "on") + '" data-act="setCond" data-id="' + esc(x.id) + '" data-v="n">Neuf · ' + x.qty + "</button>" +
+      '<button class="' + (oc ? "on o" : "") + '" data-act="setCond" data-id="' + esc(x.id) + '" data-v="o">Occasion · ' + x.qty_occ + "</button></div>" +
+      '<div class="qrow"><button class="qb m" data-act="dec" data-id="' + esc(x.id) + '"' + (cq + d <= 0 ? " disabled" : "") + ">−</button>" +
+      '<div class="qv"><b>' + (cq + d) + "</b><small>" + (oc ? "occasion" : "neuf") + "</small>" +
       (d ? '<div class="pend ' + (d < 0 ? "m" : "p") + '">' + (d > 0 ? "+" : "−") + Math.abs(d) + "</div>" : "") +
       "</div>" +
       '<button class="qb p" data-act="inc" data-id="' + esc(x.id) + '">+</button></div>' +
@@ -850,13 +870,14 @@ body.kiosk.ksearch .search{display:block}
     var it = findItem(id), d = S.pend[id] || 0;
     if (!it || !d || S.busyAdj) { return; }
     S.busyAdj = true;
-    DB.adjust(id, d, "Gestion", "", function (err, newQty) {
+    var oc = !!S.cond[id], k = oc ? "qty_occ" : "qty";
+    DB.adminAdjust(S.pin, id, d, oc, function (err, newQty) {
       S.busyAdj = false;
       if (err) { toast(String(err), true); reload(); return; }
       it = findItem(id);
-      if (it) { it.qty = (typeof newQty === "number") ? newQty : it.qty + d; }
+      if (it) { it[k] = (typeof newQty === "number") ? newQty : it[k] + d; }
       delete S.pend[id]; refreshCard(id);
-      toast((d < 0 ? "✓ " + Math.abs(d) + " retiré" + (Math.abs(d) > 1 ? "s" : "") : "✓ " + d + " ajouté" + (d > 1 ? "s" : "")) + " — stock " + (it ? it.qty : "?"));
+      toast((d < 0 ? "✓ " + Math.abs(d) + " retiré" + (Math.abs(d) > 1 ? "s" : "") : "✓ " + d + " ajouté" + (d > 1 ? "s" : "")) + (oc ? " (occasion)" : " (neuf)") + " — stock " + (it ? it[k] : "?"));
     });
   }
   function doAdjust() {
@@ -939,7 +960,9 @@ body.kiosk.ksearch .search{display:block}
       S.cats.filter(function (c) { return c.grp === "Machines"; }).sort(function (a, b) { return a.ord - b.ord; }).map(function (c) {
         return "<button class='chip" + (alsoList(x).indexOf(c.id) >= 0 ? " on" : "") + "' data-act='togAlso' data-id='" + esc(c.id) + "'>" + esc(c.name) + "</button>";
       }).join("") + "</div></div>" +
-      "<div class='row3'><div class='fld'><label>Quantité</label><input id='fQ' type='number' inputmode='numeric' min='0' value='" + x.qty + "'></div>" +
+      "<div class='row2'><div class='fld'><label>Quantité neuf</label><input id='fQ' type='number' inputmode='numeric' min='0' value='" + x.qty + "'></div>" +
+      "<div class='fld'><label>Quantité occasion</label><input id='fQo' type='number' inputmode='numeric' min='0' value='" + (x.qty_occ || 0) + "'></div></div>" +
+      "<div class='row2'>" +
       "<div class='fld'><label>Seuil alerte</label><input id='fMin' type='number' inputmode='numeric' min='0' value='" + x.min + "'></div>" +
       "<div class='fld'><label>Prix unit. CHF</label><input id='fP' type='number' inputmode='decimal' step='0.01' min='0' value='" + x.price + "'></div></div>" +
       "<div class='err' id='fErr'></div><div class='acts'>" +
@@ -991,6 +1014,7 @@ body.kiosk.ksearch .search{display:block}
     if (x.sub) { x.sub = x.sub.charAt(0).toUpperCase() + x.sub.slice(1); }
     S.items.forEach(function (y) { if (y.cat === x.cat && y.sub && norm(y.sub) === norm(x.sub)) { x.sub = y.sub; } });
     x.qty = Math.max(0, parseInt($("fQ").value, 10) || 0);
+    x.qty_occ = Math.max(0, parseInt($("fQo").value, 10) || 0);
     x.min = Math.max(0, parseInt($("fMin").value, 10) || 0);
     x.price = Math.max(0, Math.round((parseFloat(String($("fP").value).replace(",", ".")) || 0) * 100) / 100);
     if (!x.name) { $("fErr").textContent = "Le nom est obligatoire"; return; }
@@ -1162,50 +1186,61 @@ body.kiosk.ksearch .search{display:block}
     if (!list.length) { return '<div class="empty-st">' + ico("search") + "Aucune pièce trouvée</div>"; }
     return '<div class="kgrid">' + list.map(function (x) {
       var c = findCat(x.cat);
-      return '<button class="kc' + (K.mode === "out" && x.qty === 0 ? " zero" : "") + '" data-act="kPick" data-id="' + esc(x.id) + '">' +
+      return '<button class="kc' + (K.mode === "out" && tot(x) === 0 ? " zero" : "") + '" data-act="kPick" data-id="' + esc(x.id) + '">' +
         '<div class="ph" style="background-image:' + esc(cssUrl(x.photo)) + '">' + (x.photo ? "" : ico("box")) + "</div>" +
         '<div class="bd"><div class="nm">' + esc(x.name) + '</div><div class="meta">' + (showCat && c ? esc(c.name) + " · " : "") + (x.sub ? esc(x.sub) + " · " : "") + (x.ref ? "#" + esc(x.ref) : "") + "</div></div>" +
-        '<div class="ft"><span><b>' + x.qty + "</b> <small>en stock</small></span><span class=\"go" + (K.mode === "ord" ? " ord" : "") + "\">" + (K.mode === "out" && x.qty === 0 ? "Rupture" : (K.mode === "ord" ? "Commander" : "Choisir")) + "</span></div></button>";
+        '<div class="ft"><span><b>' + tot(x) + "</b> <small>en stock" + (x.qty_occ ? " (dont " + x.qty_occ + " occ.)" : "") + "</small></span><span class=\"go" + (K.mode === "ord" ? " ord" : "") + "\">" + (K.mode === "out" && tot(x) === 0 ? "Rupture" : (K.mode === "ord" ? "Commander" : "Choisir")) + "</span></div></button>";
     }).join("") + "</div>";
   }
   function kPick(id) {
     var it = findItem(id); if (!it) { return; }
-    if (K.mode === "out" && it.qty === 0) { return toast("Rupture de stock : préviens le responsable maintenance", true); }
+    if (K.mode === "out" && tot(it) === 0) { return toast("Rupture de stock : préviens le responsable maintenance", true); }
+    var occ0 = K.mode === "out" && it.qty === 0;
     var h = '<div class="qinfo"><div class="ph" style="background-image:' + esc(cssUrl(it.photo)) + '"></div><div><h3>' + esc(it.name) + "</h3>" +
-      '<div class="sub" style="margin:0">' + it.qty + " en stock" + (it.ref ? " · #" + esc(it.ref) : "") + "</div></div></div>" +
+      '<div class="sub" style="margin:0">' + it.qty + " neuf · " + it.qty_occ + " occasion" + (it.ref ? " · #" + esc(it.ref) : "") + "</div></div></div>" +
+      '<div class="fld" style="margin-top:14px"><label>' + ({ out: "Tu prends du…", "in": "Tu ranges du…", ord: "Tu veux du…" })[K.mode] + '</label><div class="cond">' +
+      '<button data-act="kCond" data-v="n"' + (K.mode === "out" && it.qty === 0 ? " disabled" : "") + ">Neuf<small>" + it.qty + " en stock</small></button>" +
+      '<button data-act="kCond" data-v="o"' + (K.mode === "out" && it.qty_occ === 0 ? " disabled" : "") + ">Occasion<small>" + it.qty_occ + " en stock</small></button></div></div>" +
       '<div class="fld" style="margin-top:16px;text-align:center"><label>' + ({ out: "Combien en prends-tu ?", "in": "Combien en ajoutes-tu ?", ord: "Combien faut-il en commander ?" })[K.mode] + "</label>" +
       '<div class="stepper"><button class="m" data-act="kQ" data-v="-1">−</button><output id="kQv">1</output><button class="p" data-act="kQ" data-v="1">+</button></div></div>' +
       (K.mode === "ord" ? '<div class="fld"><label>Remarque (facultatif)</label><input id="kNote" maxlength="200" autocomplete="off" placeholder="Ex : urgent, cassé, pour le week-end…"></div>' : "") +
       '<div class="err" id="fErr"></div><div class="acts"><button class="btn-g" data-act="close">Retour</button><button class="btn-y" data-act="kGo">Valider</button></div>';
-    openSheet(h, { kind: "kqty", id: id, q: 1 });
+    openSheet(h, { kind: "kqty", id: id, q: 1, occ: occ0 });
     kQdraw();
   }
   function kQdraw() {
-    var it = findItem(modalCtx.id), max = K.mode === "out" ? it.qty : 999;
+    var it = findItem(modalCtx.id), max = kMax();
+    var cb = document.querySelectorAll("#sheet .cond button");
+    cb[0].className = modalCtx.occ ? "" : "on"; cb[1].className = modalCtx.occ ? "on o" : "";
     $("kQv").textContent = modalCtx.q;
     var b = document.querySelectorAll("#sheet .stepper button");
     b[0].disabled = modalCtx.q <= 1; b[1].disabled = modalCtx.q >= max;
-    document.querySelector("#sheet [data-act=kGo]").textContent = ({ out: "Retirer ", "in": "Ajouter ", ord: "Demander " })[K.mode] + modalCtx.q;
+    document.querySelector("#sheet [data-act=kGo]").textContent = ({ out: "Retirer ", "in": "Ajouter ", ord: "Demander " })[K.mode] + modalCtx.q + (modalCtx.occ ? " d'occasion" : " neuf" + (modalCtx.q > 1 ? "s" : ""));
+  }
+  function kMax() {
+    var it = findItem(modalCtx.id);
+    return K.mode === "out" ? (modalCtx.occ ? it.qty_occ : it.qty) : 999;
   }
   function kGo() {
     var c = modalCtx; if (c.busy) { return; } c.busy = true;
     if (K.mode === "ord") {
       var note = ($("kNote") && $("kNote").value || "").replace(/\s+/g, " ").trim();
-      return DB.requestOrder(c.id, c.q, K.who, K.resto, note, function (err) {
+      return DB.requestOrder(c.id, c.q, K.who, K.resto, note, c.occ, function (err) {
         c.busy = false;
         if (err) { $("fErr").textContent = String(err); return; }
-        K.res = { id: c.id, q: c.q }; K.step = "done"; S.q = ""; $("q").value = "";
+        K.res = { id: c.id, q: c.q, occ: c.occ }; K.step = "done"; S.q = ""; $("q").value = "";
         closeSheet(); render(); window.scrollTo(0, 0);
         clearTimeout(kDoneT); kDoneT = setTimeout(function () { if (K.step === "done" && !S.admin) { kBackList(); } }, 60000);
       });
     }
     var delta = K.mode === "out" ? -c.q : c.q;
-    DB.adjust(c.id, delta, K.who, K.mode === "out" ? K.resto : "", function (err, nq) {
+    DB.adjust2(c.id, delta, K.who, K.mode === "out" ? K.resto : "", c.occ, function (err, nq) {
       c.busy = false;
       if (err) { $("fErr").textContent = String(err); reload(); return; }
       var it = findItem(c.id);
-      if (it) { it.qty = (typeof nq === "number") ? nq : it.qty + delta; }
-      K.res = { id: c.id, q: c.q }; K.step = "done"; S.q = ""; $("q").value = "";
+      var kk = c.occ ? "qty_occ" : "qty";
+      if (it) { it[kk] = (typeof nq === "number") ? nq : it[kk] + delta; }
+      K.res = { id: c.id, q: c.q, occ: c.occ }; K.step = "done"; S.q = ""; $("q").value = "";
       closeSheet(); render(); window.scrollTo(0, 0);
       clearTimeout(kDoneT); kDoneT = setTimeout(function () { if (K.step === "done" && !S.admin) { kBackList(); } }, 60000);
     });
@@ -1228,19 +1263,19 @@ body.kiosk.ksearch .search{display:block}
   function renderDone() {
     var it = findItem(K.res.id); if (!it) { kReset(); return ""; }
     if (K.mode === "ord") {
-      return '<div class="done"><div class="ok ord">' + ico("cart") + "</div><h1>Demande de commande envoyée : " + K.res.q + " × " + esc(it.name) + "</h1>" +
+      return '<div class="done"><div class="ok ord">' + ico("cart") + "</div><h1>Demande de commande envoyée : " + K.res.q + " × " + esc(it.name) + (K.res.occ ? " (occasion)" : " (neuf)") + "</h1>" +
         '<div class="lead">Le responsable maintenance va s\'en occuper. Merci !</div>' +
         (it.photo ? '<div class="pic" style="background-image:' + esc(cssUrl(it.photo)) + '"></div>' : "") +
         '<div class="acts"><button class="btn-g" data-act="kEnd">Quitter</button><button class="btn-y" data-act="kAgain">Terminé</button></div></div>';
     }
     var p = locParts(it.loc), h = '<div class="done"><div class="ok">' + ico("check") + "</div>" +
-      "<h1>" + (K.mode === "out" ? "Retrait enregistré" : "Ajout enregistré") + " : " + K.res.q + " × " + esc(it.name) + "</h1>" +
+      "<h1>" + (K.mode === "out" ? "Retrait enregistré" : "Ajout enregistré") + " : " + K.res.q + " × " + esc(it.name) + (K.res.occ ? " (occasion)" : " (neuf)") + "</h1>" +
       '<div class="lead">' + (K.mode === "out" ? "Va la chercher ici" : "Range-la ici") + "</div>";
     if (p) { h += '<div class="lbig">' + p.map(function (x) { return "<div><small>" + x[0] + "</small><b>" + esc(x[1]) + "</b></div>"; }).join("") + "</div>"; }
     else if (it.loc) { h += '<div class="lbig raw"><div><small>Emplacement</small><b>' + esc(it.loc) + "</b></div></div>"; }
     else { h += '<div class="noloc">Emplacement pas encore défini : demande au responsable maintenance.</div>'; }
     h += (it.photo ? '<div class="pic" style="background-image:' + esc(cssUrl(it.photo)) + '"></div>' : "") +
-      '<div class="rest">Stock restant : ' + it.qty + "</div>" +
+      '<div class="rest">Stock restant : ' + it.qty + " neuf · " + it.qty_occ + " occasion</div>" +
       '<div class="acts"><button class="btn-g" data-act="kEnd">Quitter</button><button class="btn-y" data-act="kAgain">Terminé</button></div></div>';
     return h;
   }
@@ -1288,7 +1323,7 @@ body.kiosk.ksearch .search{display:block}
   function planRow(x) {
     var c = findCat(x.cat);
     return '<div class="li"><div class="ph" style="background-image:' + esc(cssUrl(x.photo)) + '"></div><div class="t"><b>' + esc(x.name) + "</b><br><small>" +
-      esc(c ? c.name : "") + (x.ref ? " · #" + esc(x.ref) : "") + " · " + x.qty + " en stock</small></div>" +
+      esc(c ? c.name : "") + (x.ref ? " · #" + esc(x.ref) : "") + " · " + tot(x) + " en stock</small></div>" +
       '<span class="badge y">' + esc(x.loc || "—") + '</span><button class="ib" data-act="editItem" data-id="' + esc(x.id) + '">' + ico("pen") + "</button></div>";
   }
   var MV = null;
@@ -1299,7 +1334,7 @@ body.kiosk.ksearch .search{display:block}
     return h + '<div class="tot">' + MV.length + " derniers mouvements (plus récent en haut)</div>" + MV.map(function (m) {
       var d = parseInt(m.delta, 10) || 0;
       return '<div class="mv"><span class="d' + (d > 0 ? " p" : "") + '">' + (d > 0 ? "+" : "−") + Math.abs(d) + '</span><div class="t"><b>' + esc(m.name) + "</b><br><small>" +
-        esc(m.who) + (m.resto ? " · " + esc(m.resto) : " · ajout") + "</small></div></div>";
+        esc(m.who) + (m.resto ? " · " + esc(m.resto) : (d > 0 ? " · ajout" : "")) + (m.occ === true || m.occ === "true" ? ' <span class="tag-occ">Occasion</span>' : "") + "</small></div></div>";
     }).join("");
   }
   function loadMoves() {
@@ -1472,7 +1507,8 @@ body.kiosk.ksearch .search{display:block}
         }
         paintOrderRows();
         break;
-      case "dec": it = findItem(id); if (it && it.qty + (S.pend[id] || 0) > 0) { S.pend[id] = (S.pend[id] || 0) - 1; if (!S.pend[id]) { delete S.pend[id]; } refreshCard(id); } break;
+      case "setCond": S.cond[id] = v === "o"; delete S.pend[id]; refreshCard(id); break;
+      case "dec": it = findItem(id); if (it && (S.cond[id] ? it.qty_occ : it.qty) + (S.pend[id] || 0) > 0) { S.pend[id] = (S.pend[id] || 0) - 1; if (!S.pend[id]) { delete S.pend[id]; } refreshCard(id); } break;
       case "inc": S.pend[id] = (S.pend[id] || 0) + 1; if (!S.pend[id]) { delete S.pend[id]; } refreshCard(id); break;
       case "confirm": quickAdjust(id); break;
       case "pickName": $("fName").value = v; markOn(t, "chip"); $("fErr").textContent = ""; break;
@@ -1523,7 +1559,8 @@ body.kiosk.ksearch .search{display:block}
       case "kBackCats": K.step = "cats"; S.q = ""; $("q").value = ""; render(); window.scrollTo(0, 0); break;
       case "kSub": K.sub = v; render(); break;
       case "kPick": kPick(id); break;
-      case "kQ": it = findItem(modalCtx.id); modalCtx.q = Math.max(1, Math.min(K.mode === "out" ? it.qty : 999, modalCtx.q + parseInt(v, 10))); kQdraw(); break;
+      case "kQ": modalCtx.q = Math.max(1, Math.min(kMax(), modalCtx.q + parseInt(v, 10))); kQdraw(); break;
+      case "kCond": modalCtx.occ = v === "o"; modalCtx.q = Math.max(1, Math.min(kMax(), modalCtx.q)); kQdraw(); break;
       case "kGo": kGo(); break;
       case "togAlso": t.className = /\bon\b/.test(t.className) ? "chip" : "chip on"; break;
       case "kAgain": kBackList(); break;
@@ -1594,8 +1631,9 @@ body.kiosk.ksearch .search{display:block}
       rows.forEach(function (r) {
         var it = findItem(r.id);
         if (!it) { needFull = true; return; }
-        if (S.stamp[r.id] !== r.updated_at && it.qty === r.qty) { needFull = true; }
-        if (it.qty !== r.qty) { it.qty = r.qty; S.stamp[r.id] = r.updated_at; changed = true; }
+        var ro = parseInt(r.qty_occ, 10) || 0;
+        if (S.stamp[r.id] !== r.updated_at && it.qty === r.qty && it.qty_occ === ro) { needFull = true; }
+        if (it.qty !== r.qty || it.qty_occ !== ro) { it.qty = r.qty; it.qty_occ = ro; S.stamp[r.id] = r.updated_at; changed = true; }
       });
       if (needFull) { return reload(); }
       if (changed && !modalCtx) { render(); }

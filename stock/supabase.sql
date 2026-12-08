@@ -262,3 +262,95 @@ revoke execute on function public.admin_request_done(text, bigint) from public;
 grant execute on function public.request_order(text, int, text, text, text) to anon, authenticated;
 grant execute on function public.admin_requests(text) to anon, authenticated;
 grant execute on function public.admin_request_done(text, bigint) to anon, authenticated;
+-- Neuf / occasion : un deuxième stock par article
+alter table public.items add column if not exists qty_occ int not null default 0;
+alter table public.items drop constraint if exists items_qty_occ_pos;
+alter table public.items add constraint items_qty_occ_pos check (qty_occ >= 0);
+alter table public.movements add column if not exists occ boolean not null default false;
+alter table public.order_requests add column if not exists occ boolean not null default false;
+
+-- Borne : retrait / ajout neuf ou occasion
+create or replace function public.adjust_stock2(p_id text, p_delta int, p_who text, p_resto text, p_occ boolean) returns int
+language plpgsql security definer set search_path = public as $$
+declare v int;
+begin
+  if p_delta = 0 or abs(p_delta) > 1000 then raise exception 'Quantité invalide'; end if;
+  if coalesce(length(trim(p_who)), 0) < 2 then raise exception 'Nom obligatoire'; end if;
+  if p_delta < 0 and coalesce(p_resto, '') not in ('Nyon Drive', 'Nyon Centre', 'Gland') then raise exception 'Restaurant obligatoire'; end if;
+  if coalesce(p_occ, false) then
+    update public.items set qty_occ = qty_occ + p_delta, updated_at = now() where id = p_id and qty_occ + p_delta >= 0 returning qty_occ into v;
+  else
+    update public.items set qty = qty + p_delta, updated_at = now() where id = p_id and qty + p_delta >= 0 returning qty into v;
+  end if;
+  if v is null then
+    if exists (select 1 from public.items where id = p_id) then raise exception 'Stock insuffisant'; else raise exception 'Article introuvable'; end if;
+  end if;
+  insert into public.movements (item_id, delta, who, resto, occ) values (p_id, p_delta, left(trim(p_who), 60), coalesce(p_resto, ''), coalesce(p_occ, false));
+  return v;
+end $$;
+
+-- Mode gestion : + / − sans nom ni restaurant (PIN requis)
+create or replace function public.admin_adjust(p_pin text, p_id text, p_delta int, p_occ boolean) returns int
+language plpgsql security definer set search_path = public, extensions as $$
+declare v int;
+begin
+  perform public._assert_pin(p_pin);
+  if p_delta = 0 or abs(p_delta) > 10000 then raise exception 'Quantité invalide'; end if;
+  if coalesce(p_occ, false) then
+    update public.items set qty_occ = qty_occ + p_delta, updated_at = now() where id = p_id and qty_occ + p_delta >= 0 returning qty_occ into v;
+  else
+    update public.items set qty = qty + p_delta, updated_at = now() where id = p_id and qty + p_delta >= 0 returning qty into v;
+  end if;
+  if v is null then raise exception 'Stock insuffisant'; end if;
+  insert into public.movements (item_id, delta, who, resto, occ) values (p_id, p_delta, 'Gestion', '', coalesce(p_occ, false));
+  return v;
+end $$;
+
+create or replace function public.request_order2(p_id text, p_qty int, p_who text, p_resto text, p_note text, p_occ boolean) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_qty is null or p_qty < 1 or p_qty > 999 then raise exception 'Quantité invalide'; end if;
+  if length(trim(coalesce(p_who,''))) < 2 then raise exception 'Nom obligatoire'; end if;
+  if not exists (select 1 from public.items where id = p_id) then raise exception 'Article introuvable'; end if;
+  if (select count(*) from public.order_requests where not done) >= 500 then raise exception 'Trop de demandes en attente'; end if;
+  insert into public.order_requests (item_id, qty, who, resto, note, occ)
+  values (p_id, p_qty, left(trim(p_who), 60), left(coalesce(p_resto,''), 40), left(coalesce(p_note,''), 200), coalesce(p_occ, false));
+end $$;
+
+create or replace function public.admin_requests(p_pin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform public._assert_pin(p_pin);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'item_id', r.item_id, 'qty', r.qty, 'who', r.who,
+    'resto', r.resto, 'note', r.note, 'at', r.at, 'occ', r.occ) order by r.at desc)
+    from public.order_requests r where not r.done), '[]'::jsonb);
+end $$;
+
+create or replace function public.admin_movements(p_pin text) returns setof json
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform public._assert_pin(p_pin);
+  return query
+    select json_build_object('name', coalesce(i.name, m.item_id), 'delta', m.delta, 'who', m.who, 'resto', m.resto, 'occ', m.occ)
+      from public.movements m left join public.items i on i.id = m.item_id
+     order by m.id desc limit 300;
+end $$;
+
+create or replace function public.admin_save_item(p_pin text, p jsonb) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform public._assert_pin(p_pin);
+  insert into public.items (id, cat, sub, also, name, ref, loc, price, qty, qty_occ, min, photo, ord, updated_at)
+  values (p->>'id', p->>'cat', coalesce(p->>'sub',''), coalesce(p->>'also',''), p->>'name', coalesce(p->>'ref',''), coalesce(p->>'loc',''),
+          coalesce((p->>'price')::numeric, 0), greatest(coalesce((p->>'qty')::int, 0), 0), greatest(coalesce((p->>'qty_occ')::int, 0), 0),
+          greatest(coalesce((p->>'min')::int, 0), 0), coalesce(p->>'photo',''), coalesce((p->>'ord')::int, 0), now())
+  on conflict (id) do update set
+    cat = excluded.cat, sub = excluded.sub, also = excluded.also, name = excluded.name, ref = excluded.ref, loc = excluded.loc,
+    price = excluded.price, qty = excluded.qty, qty_occ = excluded.qty_occ, min = excluded.min, photo = excluded.photo, ord = excluded.ord, updated_at = now();
+end $$;
+
+revoke execute on function public.adjust_stock2(text,int,text,text,boolean) from public;
+revoke execute on function public.admin_adjust(text,text,int,boolean) from public;
+revoke execute on function public.request_order2(text,int,text,text,text,boolean) from public;
+grant execute on function public.adjust_stock2(text,int,text,text,boolean), public.admin_adjust(text,text,int,boolean),
+  public.request_order2(text,int,text,text,text,boolean) to anon, authenticated;
