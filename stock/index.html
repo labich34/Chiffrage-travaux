@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#1e3a8a">
 <title>Stock franchise</title>
@@ -10,6 +10,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
+html,body,button,a,input,select,label,.card,.kc,.tile{touch-action:manipulation}
+
 /* VOICE: atelier pro, clair et chaleureux · IDEA: un rayonnage bien étiqueté
    PICTURE: tuiles-étiquettes avec icône par machine, cartes produit comme des bacs
    COLOUR/TYPE: bleu atelier + accents corail/vert, Plus Jakarta Sans
@@ -1656,6 +1658,9 @@ body.kiosk.ksearch .search{display:block}
   setInterval(poll, 15000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) { poll(); } });
 })();
+
+  // pas de zoom au pincement sur la borne (le double-tap est bloqué par touch-action:manipulation)
+  document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });
 </script>
 </body>
 </html>
