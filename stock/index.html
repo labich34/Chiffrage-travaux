@@ -1494,7 +1494,7 @@ body.kiosk.ksearch .search{display:block}
     function done(err, w) { var l = ocrWait; ocrWait = null; if (w) { OCRW = w; } l.forEach(function (f) { f(err, w); }); }
     function start() {
       window.Tesseract.createWorker("eng", 1, {
-        workerPath: absUrl("vendor/ocr/worker.min.js"), corePath: absUrl("vendor/ocr/"), langPath: absUrl("vendor/ocr/"), gzip: true,
+        workerPath: absUrl("vendor/ocr/worker.min.js"), corePath: absUrl("vendor/ocr/"), langPath: absUrl("vendor/ocr/"), gzip: false,
         logger: function (m) { if (m && m.status) { prog(m.status, m.progress || 0); } }
       }).then(function (w) { done(null, w); }, function (e) { done(String(e && e.message || e)); });
     }
