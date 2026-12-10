@@ -24,6 +24,8 @@ fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'config.js'), configJs);
 fs.copyFileSync(path.join(root, 'index.html'), path.join(out, 'index.html'));
 fs.copyFileSync(path.join(root, 'seed.js'), path.join(out, 'seed.js'));
+// fichiers de la recherche par photo (OCR)
+fs.cpSync(path.join(root, 'vendor'), path.join(out, 'vendor'), { recursive: true });
 
 console.log('config.js généré', url ? '(mode partagé)' : '(mode démo)');
 console.log('sortie statique : public/ (api/ = fonction Vercel)');
