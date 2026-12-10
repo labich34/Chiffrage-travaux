@@ -968,10 +968,7 @@ body.kiosk.ksearch .search{display:block}
       "<div class='warn' id='fWarn'></div>" +
       "<div class='row2'><div class='fld'><label>Catégorie / machine *</label><select id='fCat'>" + catOptions(x.cat) + "</select></div>" +
       "<div class='fld'><label>Type de pièce (joint, filtre…)</label><input id='fSub' list='subList' autocomplete='off' value='" + esc(x.sub || "") + "'><datalist id='subList'></datalist></div></div>" +
-      "<div class='fld'><label>Aussi utilisé sur (autres équipements)</label><div class='chips' id='fAlso'>" +
-      S.cats.filter(function (c) { return c.grp === "Machines"; }).sort(function (a, b) { return a.ord - b.ord; }).map(function (c) {
-        return "<button class='chip" + (alsoList(x).indexOf(c.id) >= 0 ? " on" : "") + "' data-act='togAlso' data-id='" + esc(c.id) + "'>" + esc(c.name) + "</button>";
-      }).join("") + "</div></div>" +
+
       "<div class='row2'><div class='fld'><label>Quantité neuf</label><input id='fQ' type='number' inputmode='numeric' min='0' value='" + x.qty + "'></div>" +
       "<div class='fld'><label>Quantité occasion</label><input id='fQo' type='number' inputmode='numeric' min='0' value='" + (x.qty_occ || 0) + "'></div></div>" +
       "<div class='row2'>" +
@@ -1021,7 +1018,7 @@ body.kiosk.ksearch .search{display:block}
     x.ref = $("fRef").value.replace(/^#/, "").trim();
     x.loc = $("fLoc").value.toUpperCase().replace(/\s+/g, "").trim();
     x.cat = $("fCat").value;
-    x.also = [].map.call(document.querySelectorAll("#fAlso .chip.on"), function (b) { return b.getAttribute("data-id"); }).filter(function (id) { return id !== x.cat; }).join(",");
+    x.also = alsoList(x).filter(function (id) { return id !== x.cat; }).join(",");
     x.sub = $("fSub").value.replace(/\s+/g, " ").trim();
     if (x.sub) { x.sub = x.sub.charAt(0).toUpperCase() + x.sub.slice(1); }
     S.items.forEach(function (y) { if (y.cat === x.cat && y.sub && norm(y.sub) === norm(x.sub)) { x.sub = y.sub; } });
