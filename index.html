@@ -757,7 +757,7 @@ tbody tr:hover td{background:var(--glass-hover);color:var(--text)}
 </div>
 <div class="page" id="page-jour">
   <div class="card">
-    <div class="card-title">📅 Fiche journalière <span class="tst-badge">TEST</span></div>
+    <div class="card-title">📅 Fiche journalière</div>
     <div class="tst-dayhead">
       <input type="date" class="form-input" id="jrDate" onchange="jrSwitchDate()" style="max-width:165px">
       <button class="btn btn-ghost" onclick="jrToday()">Aujourd'hui</button>
@@ -6256,7 +6256,7 @@ function vtSeedPeriodiques(){
 
 function vtRender(){vtSeed();vtRenderPeriodiques();vtRenderCommandes();vtRenderFournisseurs();vtRenderCatalogue();vtUpdateBadges()}
 
-// ========== ONGLETS TEST : DICTEE + FICHE JOURNALIERE ==========
+// ========== DICTEE + FICHE JOURNALIERE (definitif) ==========
 var LS_JRD='maint_jour_drafts';
 var TST_TTMAP={GD:'GD',NC:'NC',ND:'ND',DIVERS:'CRECHE',SIEGE:'THIB',FORM:'FORM'};
 var TST_SITE_OPTS=[['GD','Gland'],['NC','Nyon Centre'],['ND','Nyon Drive'],['DIVERS','Divers / Crèche'],['SIEGE','Siège'],['FORM','Formation']];
@@ -6850,7 +6850,7 @@ function jrInit(){
 }
 jrLoad();
 
-// Hook navigation : init des onglets test a l'ouverture
+// Hook navigation : init de la fiche journaliere a l'ouverture
 var tstOrigGoToPage=goToPage;
 goToPage=function(p,dir){
   tstOrigGoToPage(p,dir);
