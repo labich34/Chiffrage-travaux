@@ -124,6 +124,7 @@ body.admin .card .edit{display:flex}
 .sheet .sub{color:var(--mut);margin-bottom:16px}
 .fld{margin-bottom:14px}
 .fld label{display:block;font-size:13px;color:var(--mut);margin-bottom:6px;font-weight:700}
+.lrow{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:#fff;border-radius:14px;padding:8px 12px 8px 8px;margin-bottom:8px;box-shadow:var(--sh)}.lrow .ph{width:76px;height:64px;border-radius:10px;background:#f4f4f5 center/contain no-repeat;flex:none;display:flex;align-items:center;justify-content:center;color:var(--mut)}.lrow .t{flex:1;min-width:0}.lrow b{display:block;font-size:15px}.lrow small{display:block;color:var(--mut);font-size:13px}.lrow .path{color:var(--y);font-weight:700}.lrow .q{font-weight:800;font-size:18px;min-width:44px;text-align:right}.lrow .q.z{color:#dc2626}.lfil{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;align-items:center}.lfil button{padding:8px 14px;border-radius:999px;background:var(--card2);font-weight:700;font-size:14px;border:2px solid transparent}.lfil button.on{background:var(--yl);color:var(--y);border-color:var(--y)}.lfil select{width:auto;max-width:100%;padding:8px 10px;border-radius:12px;font-size:14px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .chip{padding:9px 14px;border-radius:999px;background:var(--card2);font-size:15px;font-weight:600}
 .chip.on{background:var(--y);color:#fff}
@@ -313,6 +314,7 @@ body.kiosk.ksearch .search{display:block}
     <button class="ib" data-act="toOrder" id="btnOrder">À commander</button>
     <button class="ib" data-act="orgToggle" id="btnOrg">✂ Couper / coller</button>
     <button class="ib" data-act="toPlan">Plan de rangement</button>
+    <button class="ib" data-act="toList">☰ Liste</button>
     <button class="ib" data-act="toMoves">Mouvements</button>
     <button class="ib" data-act="pinChange">Changer PIN</button>
     <button class="ib" data-act="seed" id="btnSeed" style="display:none">Charger catalogue démo</button>
@@ -615,6 +617,7 @@ body.kiosk.ksearch .search{display:block}
     else if (S.view === "order") { h = renderOrder(); }
     else if (S.view === "plan") { h = renderPlan(); }
     else if (S.view === "moves") { h = renderMoves(); }
+    else if (S.view === "list") { h = renderList(); }
     else { S.view = "home"; h = renderHome(); }
     $("main").className = S.org && S.pick && S.pick.cut ? "cutmode" : "";
     var oqEl = document.activeElement && document.activeElement.id === "orderQ" ? document.activeElement : null;
@@ -1335,6 +1338,34 @@ body.kiosk.ksearch .search{display:block}
       esc(c ? c.name : "") + (x.ref ? " · #" + esc(x.ref) : "") + " · " + tot(x) + " en stock</small></div>" +
       '<span class="badge y">' + esc(x.loc || "—") + '</span><button class="ib" data-act="editItem" data-id="' + esc(x.id) + '">' + ico("pen") + "</button></div>";
   }
+  function renderList() {
+    var f = S.lf || "all", lc = S.lc || "";
+    var h = '<div class="crumb"><button class="ib" data-act="home">' + ico("back") + "</button><h1>Liste des articles</h1></div>";
+    var fl = [["all", "Tous"], ["new", "Derniers ajoutés"], ["stock", "En stock"], ["nophoto", "Sans photo"]];
+    h += '<div class="lfil">' + fl.map(function (b) { return '<button class="' + (f === b[0] ? "on" : "") + '" data-act="lFil" data-v="' + b[0] + '">' + b[1] + "</button>"; }).join("") +
+      '<select id="lCat"><option value="">Toutes catégories</option>' + S.cats.slice().sort(function (a, b) { return a.name.localeCompare(b.name, "fr"); }).map(function (c) {
+        return '<option value="' + esc(c.id) + '"' + (c.id === lc ? " selected" : "") + ">" + esc(c.name) + "</option>"; }).join("") + "</select></div>";
+    var r = S.items.filter(function (x) {
+      if (lc && x.cat !== lc) { return false; }
+      if (f === "stock") { return tot(x) > 0; }
+      if (f === "nophoto") { return !x.photo; }
+      if (f === "new") { return (x.ord || 0) >= 9000 || String(x.id).indexOf("i-fr-") === 0; }
+      return true;
+    });
+    r.sort(function (a, b) {
+      if (f === "new") { return (b.ord || 0) - (a.ord || 0) || byName(a, b); }
+      var ca = findCat(a.cat), cb = findCat(b.cat);
+      return (ca ? ca.name : "").localeCompare(cb ? cb.name : "", "fr") || (a.sub || "").localeCompare(b.sub || "", "fr") || byName(a, b);
+    });
+    if (!r.length) { return h + '<div class="empty-st">' + ico("search") + "Aucun article</div>"; }
+    return h + '<div class="tot">' + r.length + " article" + (r.length > 1 ? "s" : "") + " · touche une ligne pour l\u2019ouvrir</div>" + r.map(function (x) {
+      var c = findCat(x.cat), t = tot(x);
+      return '<button class="lrow" data-act="lOpen" data-id="' + esc(x.id) + '"><span class="ph" style="background-image:' + esc(cssUrl(x.photo)) + '">' + (x.photo ? "" : ico("box")) + "</span>" +
+        '<span class="t"><b>' + esc(x.name) + "</b><small><span class=\"path\">" + esc(c ? c.name : "?") + (x.sub ? " › " + esc(x.sub) : "") + "</span></small>" +
+        "<small>" + (x.ref ? "#" + esc(x.ref) + " · " : "") + (x.loc ? "📍 " + esc(x.loc) : "Emplacement ?") + (x.qty_occ ? " · dont " + x.qty_occ + " occasion" : "") + "</small></span>" +
+        '<span class="q' + (t ? "" : " z") + '">' + t + "</span></button>";
+    }).join("");
+  }
   var MV = null;
   function renderMoves() {
     var h = '<div class="crumb"><button class="ib" data-act="home">' + ico("back") + "</button><h1>Mouvements</h1></div>";
@@ -1672,6 +1703,13 @@ body.kiosk.ksearch .search{display:block}
       case "meilleursPrix": sendPrix(); break;
       case "seed": seedRemote(); break;
       case "toPlan": S.q = ""; $("q").value = ""; S.view = "plan"; render(); window.scrollTo(0, 0); break;
+      case "toList": S.q = ""; $("q").value = ""; S.view = "list"; render(); window.scrollTo(0, 0); break;
+      case "lFil": S.lf = v; render(); break;
+      case "lOpen": (function () {
+        var it = findItem(id); if (!it) { return; }
+        S.view = "cat"; S.cat = it.cat; S.sub = ""; render();
+        setTimeout(function () { var c = $("card-" + id); if (c && c.scrollIntoView) { c.scrollIntoView({ block: "center" }); c.style.outline = "4px solid #16a34a"; setTimeout(function () { c.style.outline = ""; }, 2500); } }, 60);
+      })(); break;
       case "toMoves": S.q = ""; $("q").value = ""; S.view = "moves"; loadMoves(); window.scrollTo(0, 0); break;
       case "spread": openSpread(); break;
       case "doSpread": doSpread(); break;
@@ -1722,6 +1760,7 @@ body.kiosk.ksearch .search{display:block}
   });
   document.addEventListener("click", onClick);
   $("qcam").innerHTML = ico("camera");
+  document.addEventListener("change", function (e) { if (e.target && e.target.id === "lCat") { S.lc = e.target.value; render(); } });
   $("camIn").addEventListener("change", function () { var f = this.files && this.files[0]; if (f) { photoRun(f); } });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") { closeSheet(); }
