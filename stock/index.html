@@ -124,7 +124,7 @@ body.admin .card .edit{display:flex}
 .sheet .sub{color:var(--mut);margin-bottom:16px}
 .fld{margin-bottom:14px}
 .fld label{display:block;font-size:13px;color:var(--mut);margin-bottom:6px;font-weight:700}
-.lrow{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:#fff;border-radius:14px;padding:8px 12px 8px 8px;margin-bottom:8px;box-shadow:var(--sh)}.lrow .ph{width:76px;height:64px;border-radius:10px;background:#f4f4f5 center/contain no-repeat;flex:none;display:flex;align-items:center;justify-content:center;color:var(--mut)}.lrow .t{flex:1;min-width:0}.lrow b{display:block;font-size:15px}.lrow small{display:block;color:var(--mut);font-size:13px}.lrow .path{color:var(--y);font-weight:700}.lrow .q{font-weight:800;font-size:18px;min-width:44px;text-align:right}.lrow .q.z{color:#dc2626}.lfil{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;align-items:center}.lfil button{padding:8px 14px;border-radius:999px;background:var(--card2);font-weight:700;font-size:14px;border:2px solid transparent}.lfil button.on{background:var(--yl);color:var(--y);border-color:var(--y)}.lfil select{width:auto;max-width:100%;padding:8px 10px;border-radius:12px;font-size:14px}
+.lrow{background:#fff;border-radius:16px;padding:10px;margin-bottom:10px;box-shadow:var(--sh)}.lrow.pending{outline:3px solid var(--y)}.lrow .top{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left}.lrow .ph{width:150px;height:130px;border-radius:12px;background:#f4f4f5 center/contain no-repeat;flex:none;display:flex;align-items:center;justify-content:center;color:var(--mut)}.lrow .t{flex:1;min-width:0}.lrow b{display:block;font-size:16px;line-height:1.25}.lrow small{display:block;color:var(--mut);font-size:13px;margin-top:2px}.lrow .path{color:var(--y);font-weight:700}.lrow .lloc{display:inline-flex;align-items:center;gap:4px;margin-top:6px;padding:4px 10px;border-radius:999px;background:var(--yl);color:var(--y);font-weight:800;font-size:14px}.lrow .lloc.e{background:#fee2e2;color:#dc2626}.lrow .lloc svg.i{width:15px;height:15px}.lrow .bot{display:flex;gap:8px;align-items:center;margin-top:10px}.lrow .bot .seg{margin:0;flex:1}.lrow .bot .seg button{padding:8px 4px}.lrow .qm{display:flex;align-items:center;gap:6px}.lrow .qm .qb{width:42px;height:42px;border-radius:12px;font-size:22px;font-weight:800}.lrow .qm .qb.m{background:#fee2e2;color:#dc2626}.lrow .qm .qb.p{background:#dcfce7;color:#16a34a}.lrow .qm .qb:disabled{opacity:.35}.lrow .qm .n{min-width:40px;text-align:center;font-size:20px;font-weight:800;line-height:1}.lrow .qm .n i{display:block;font-style:normal;font-size:12px;font-weight:800}.lrow .qm .n i.p{color:#16a34a}.lrow .qm .n i.m{color:#dc2626}.lrow .lval{width:100%;margin-top:8px;padding:11px;border-radius:12px;background:var(--y);color:#fff;font-weight:800;font-size:16px}@media(max-width:600px){.lrow .ph{width:132px;height:118px}.lrow .bot{flex-wrap:wrap}.lrow .bot .seg{flex-basis:100%}.lrow .qm{margin-left:auto}}.lfil{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;align-items:center}.lfil button{padding:8px 14px;border-radius:999px;background:var(--card2);font-weight:700;font-size:14px;border:2px solid transparent}.lfil button.on{background:var(--yl);color:var(--y);border-color:var(--y)}.lfil select{width:auto;max-width:100%;padding:8px 10px;border-radius:12px;font-size:14px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .chip{padding:9px 14px;border-radius:999px;background:var(--card2);font-size:15px;font-weight:600}
 .chip.on{background:var(--y);color:#fff}
@@ -843,7 +843,7 @@ body.kiosk.ksearch .search{display:block}
   function refreshCard(id) {
     var el = $("card-" + id), it = findItem(id);
     if (!el || !it) { return render(); }
-    var tmp = document.createElement("div"); tmp.innerHTML = card(it, !!S.q);
+    var tmp = document.createElement("div"); tmp.innerHTML = (S.view === "list" && !S.q) ? lrowHtml(it) : card(it, !!S.q);
     el.parentNode.replaceChild(tmp.firstChild, el);
   }
 
@@ -1358,13 +1358,20 @@ body.kiosk.ksearch .search{display:block}
       return (ca ? ca.name : "").localeCompare(cb ? cb.name : "", "fr") || (a.sub || "").localeCompare(b.sub || "", "fr") || byName(a, b);
     });
     if (!r.length) { return h + '<div class="empty-st">' + ico("search") + "Aucun article</div>"; }
-    return h + '<div class="tot">' + r.length + " article" + (r.length > 1 ? "s" : "") + " · touche une ligne pour l\u2019ouvrir</div>" + r.map(function (x) {
-      var c = findCat(x.cat), t = tot(x);
-      return '<button class="lrow" data-act="lOpen" data-id="' + esc(x.id) + '"><span class="ph" style="background-image:' + esc(cssUrl(x.photo)) + '">' + (x.photo ? "" : ico("box")) + "</span>" +
-        '<span class="t"><b>' + esc(x.name) + "</b><small><span class=\"path\">" + esc(c ? c.name : "?") + (x.sub ? " › " + esc(x.sub) : "") + "</span></small>" +
-        "<small>" + (x.ref ? "#" + esc(x.ref) + " · " : "") + (x.loc ? "📍 " + esc(x.loc) : "Emplacement ?") + (x.qty_occ ? " · dont " + x.qty_occ + " occasion" : "") + "</small></span>" +
-        '<span class="q' + (t ? "" : " z") + '">' + t + "</span></button>";
-    }).join("");
+    return h + '<div class="tot">' + r.length + " article" + (r.length > 1 ? "s" : "") + " · touche la photo pour ouvrir la catégorie</div>" + r.map(lrowHtml).join("");
+  }
+  function lrowHtml(x) {
+    var c = findCat(x.cat), d = S.pend[x.id] || 0, oc = !!S.cond[x.id], cq = oc ? x.qty_occ : x.qty, id = esc(x.id);
+    return '<div class="lrow' + (d ? " pending" : "") + '" id="card-' + id + '"><button class="top" data-act="lOpen" data-id="' + id + '"><span class="ph" style="background-image:' + esc(cssUrl(x.photo)) + '">' + (x.photo ? "" : ico("box")) + "</span>" +
+      '<span class="t"><b>' + esc(x.name) + '</b><small><span class="path">' + esc(c ? c.name : "?") + (x.sub ? " › " + esc(x.sub) : "") + "</span></small>" +
+      (x.ref ? "<small>#" + esc(x.ref) + "</small>" : "") +
+      '<span class="lloc' + (x.loc ? "" : " e") + '">' + ico("pin") + (x.loc ? esc(x.loc) : "Emplacement ?") + "</span></span></button>" +
+      '<div class="bot"><div class="seg"><button class="' + (oc ? "" : "on") + '" data-act="setCond" data-id="' + id + '" data-v="n">Neuf · ' + x.qty + "</button>" +
+      '<button class="' + (oc ? "on o" : "") + '" data-act="setCond" data-id="' + id + '" data-v="o">Occasion · ' + x.qty_occ + "</button></div>" +
+      '<div class="qm"><button class="qb m" data-act="dec" data-id="' + id + '"' + (cq + d <= 0 ? " disabled" : "") + ">−</button>" +
+      '<span class="n">' + (cq + d) + (d ? '<i class="' + (d < 0 ? "m" : "p") + '">' + (d > 0 ? "+" : "−") + Math.abs(d) + "</i>" : "") + "</span>" +
+      '<button class="qb p" data-act="inc" data-id="' + id + '">+</button></div></div>' +
+      (d ? '<button class="lval" data-act="confirm" data-id="' + id + '">Valider ' + (d > 0 ? "+" : "−") + Math.abs(d) + (oc ? " (occasion)" : " (neuf)") + "</button>" : "") + "</div>";
   }
   var MV = null;
   function renderMoves() {
